@@ -40,6 +40,8 @@ import {
   fetchGooglePlaySubscriptionV2,
   normalizeGooglePlaySubscriptionV2,
 } from './payments/google_play_adapter.js';
+import { processSupportAssistantTurn } from './ai/support_assistant.js';
+import { verifyUnsubscribeToken } from './marketing/email_service.js';
 
 // ---- Secret Manager Definitions (NEVER hardcoded or shipped to clients) ----
 const RAZORPAY_KEY_ID = defineSecret('RAZORPAY_KEY_ID');
@@ -48,6 +50,8 @@ const RAZORPAY_WEBHOOK_SECRET = defineSecret('RAZORPAY_WEBHOOK_SECRET');
 const STRIPE_SECRET_KEY = defineSecret('STRIPE_SECRET_KEY');
 const STRIPE_WEBHOOK_SECRET = defineSecret('STRIPE_WEBHOOK_SECRET');
 const GOOGLE_PLAY_ACCESS_TOKEN = defineSecret('GOOGLE_PLAY_ACCESS_TOKEN');
+const GEMINI_API_KEY = defineSecret('GEMINI_API_KEY');
+const UNSUBSCRIBE_SECRET = defineSecret('UNSUBSCRIBE_SECRET');
 
 // ---- Onboarding & Membership Callables ----
 
@@ -588,5 +592,74 @@ export const expireGracePeriods = onSchedule(
   { region: 'us-east1', schedule: 'every 60 minutes' },
   async () => {
     await expireGracePeriodSubscriptions(new Date());
+  },
+);
+
+// ---- AI Customer Support & Marketing Automation (Phase 7) ----
+
+export const askSupportAssistant = onCall(
+  { region: 'us-east1', secrets: [GEMINI_API_KEY] },
+  async (request) => {
+    if (!request.auth || request.auth.token.email_verified !== true) {
+      throw new HttpsError('unauthenticated', 'Verified account required.');
+    }
+
+    const { businessId, conversationId, subject, message } = (request.data ?? {}) as {
+      businessId?: string;
+      conversationId?: string | null;
+      subject?: string;
+      message?: string;
+    };
+    if (!businessId || !message || message.trim().length < 2) {
+      throw new HttpsError('invalid-argument', 'businessId and message are required.');
+    }
+
+    const db = getAdminDb();
+    const memSnap = await db.collection('memberships').doc(`${businessId}_${request.auth.uid}`).get();
+    if (!memSnap.exists || memSnap.data()?.status !== 'active') {
+      throw new HttpsError('permission-denied', 'Active business membership required.');
+    }
+    const bizSnap = await db.collection('businesses').doc(businessId).get();
+    if (!bizSnap.exists) {
+      throw new HttpsError('not-found', 'Business not found.');
+    }
+    const biz = bizSnap.data() as Business;
+    const role = String(memSnap.data()?.role ?? 'technician');
+
+    try {
+      return await processSupportAssistantTurn({
+        businessId,
+        userUid: request.auth.uid,
+        conversationId,
+        subject,
+        message: message.trim(),
+        planId: biz.entitlements.planId,
+        country: biz.country,
+        role,
+        geminiApiKey: GEMINI_API_KEY.value(),
+      });
+    } catch (err) {
+      throw new HttpsError('internal', err instanceof Error ? err.message : 'AI support failed');
+    }
+  },
+);
+
+export const unsubscribeMarketingEmail = onRequest(
+  { region: 'us-east1', secrets: [UNSUBSCRIBE_SECRET] },
+  async (req, res) => {
+    const token = String(req.query.token ?? req.body?.token ?? '');
+    const uid = verifyUnsubscribeToken(token, UNSUBSCRIBE_SECRET.value());
+    if (!uid) {
+      res.status(400).send('Invalid or expired unsubscribe token.');
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    await getAdminDb().collection('users').doc(uid).update({
+      'marketingConsent.emailOptIn': false,
+      'marketingConsent.updatedAt': nowIso,
+      updatedAt: nowIso,
+    });
+    res.status(200).send('You have been unsubscribed from FieldPro marketing emails.');
   },
 );

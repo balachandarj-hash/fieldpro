@@ -5,6 +5,7 @@ import '../../features/notifications/notifications_and_reminders_screen.dart';
 import '../../features/sections/section_screens.dart';
 import '../../features/shell/app_shell_screen.dart';
 import '../../features/subscription/subscription_screen.dart';
+import '../../features/support/support_screen.dart';
 
 final appRouter = GoRouter(
   initialLocation: '/dashboard',
@@ -20,6 +21,10 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/subscription',
       builder: (context, state) => const SubscriptionScreen(),
+    ),
+    GoRoute(
+      path: '/support',
+      builder: (context, state) => const SupportScreen(),
     ),
     ShellRoute(
       builder: (context, state, child) => AppShellScreen(
