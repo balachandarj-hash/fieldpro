@@ -1,5 +1,6 @@
 import 'package:go_router/go_router.dart';
 import '../../features/auth/auth_and_onboarding_screens.dart';
+import '../../features/fsm/fsm_screens.dart';
 import '../../features/sections/section_screens.dart';
 import '../../features/shell/app_shell_screen.dart';
 
@@ -26,55 +27,19 @@ final appRouter = GoRouter(
         ),
         GoRoute(
           path: '/customers',
-          builder: (context, state) => const ModuleInfoScreen(
-            title: 'Customers',
-            collection: 'customers/{customerId}',
-            phaseTarget: 'Phase 4',
-            bullets: [
-              'Offline-cached customer list with instant phone & address lookup',
-              'HVAC equipment profiles (tonnage, model, serial number)',
-              'Direct tap-to-call and navigation to customer site',
-            ],
-          ),
+          builder: (context, state) => const CustomersScreen(),
         ),
         GoRoute(
           path: '/jobs',
-          builder: (context, state) => const ModuleInfoScreen(
-            title: 'Service Jobs',
-            collection: 'jobs/{jobId}',
-            phaseTarget: 'Phase 4 & 5',
-            bullets: [
-              'Status stepper: Scheduled → En Route → In Progress → Completed',
-              'Service checklists and compressed Before/After photo uploads',
-              'Offline background sync queue for basements & low-signal areas',
-            ],
-          ),
+          builder: (context, state) => const JobsScreen(),
         ),
         GoRoute(
           path: '/quotations',
-          builder: (context, state) => const ModuleInfoScreen(
-            title: 'Quotations',
-            collection: 'quotations/{quotationId}',
-            phaseTarget: 'Phase 4',
-            bullets: [
-              'Generate GST (INR) or Sales Tax (USD) quotations on site',
-              'Local PDF preview & instant WhatsApp/Email sharing',
-              'One-tap conversion from approved quotation to invoice',
-            ],
-          ),
+          builder: (context, state) => const QuotationsScreen(),
         ),
         GoRoute(
           path: '/invoices',
-          builder: (context, state) => const ModuleInfoScreen(
-            title: 'Invoices & Payments',
-            collection: 'invoices/{invoiceId} & payments/{paymentId}',
-            phaseTarget: 'Phase 4',
-            bullets: [
-              'Generate branded PDF invoices (custom logo on Pro)',
-              'Record Cash, UPI, Card, Bank, or Check payments on site',
-              'Automatic overdue status tracking and balance updates',
-            ],
-          ),
+          builder: (context, state) => const InvoicesScreen(),
         ),
         GoRoute(
           path: '/notifications',

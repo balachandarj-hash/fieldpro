@@ -6,6 +6,7 @@ import '../../core/models/domain_models.dart';
 import '../../core/providers/app_state_provider.dart';
 import '../../core/rules/business_rules.dart';
 import '../../core/theme/fieldpro_theme.dart';
+import '../fsm/fsm_state.dart';
 
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
@@ -13,26 +14,27 @@ class DashboardScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final prefs = ref.watch(appPreferencesProvider);
+    final fsm = ref.watch(fsmWorkspaceProvider);
     final strings = AppStrings(prefs.language);
 
-    const zeroUsage = BusinessUsage(
+    final liveUsage = BusinessUsage(
       periodKey: '2026-12',
-      totalCustomers: 0,
-      monthlyJobs: 0,
-      monthlyQuotations: 0,
-      monthlyInvoices: 0,
+      totalCustomers: fsm.customers.length,
+      monthlyJobs: fsm.jobs.length,
+      monthlyQuotations: fsm.quotations.length,
+      monthlyInvoices: fsm.invoices.length,
       activeTechnicians: 1,
     );
 
     final customerQuota = evaluateQuota(
       resource: QuotaResource.customers,
       entitlements: BusinessEntitlements.defaultFree,
-      usage: zeroUsage,
+      usage: liveUsage,
     );
     final jobQuota = evaluateQuota(
       resource: QuotaResource.monthlyJobs,
       entitlements: BusinessEntitlements.defaultFree,
-      usage: zeroUsage,
+      usage: liveUsage,
     );
 
     return ListView(
