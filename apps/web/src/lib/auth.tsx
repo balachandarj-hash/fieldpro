@@ -13,7 +13,7 @@ import {
   updateProfile,
   type User,
 } from 'firebase/auth';
-import { doc, getDoc, onSnapshot, setDoc, type Unsubscribe } from 'firebase/firestore';
+import { doc, onSnapshot, runTransaction, type Unsubscribe } from 'firebase/firestore';
 import type { Business, Membership, UserProfile } from '@fieldpro/shared-models';
 import {
   OperationType,
@@ -57,39 +57,73 @@ function normalizeStandaloneUrl(): string | null {
   return url.toString();
 }
 
+const inFlightProfileEnsures = new Map<string, Promise<void>>();
+
 async function ensureUserProfileDoc(user: User, displayNameOverride?: string): Promise<void> {
-  const db = getFirebaseDb();
-  const ref = doc(db, 'users', user.uid);
-  try {
-    const snap = await getDoc(ref);
-    if (snap.exists()) return;
-    const nowIso = new Date().toISOString();
-    const profile: UserProfile = {
-      uid: user.uid,
-      email: user.email ?? '',
-      emailVerified: user.emailVerified,
-      displayName:
-        displayNameOverride?.trim() ||
-        user.displayName?.trim() ||
-        (user.email ? user.email.split('@')[0]! : 'FieldPro User'),
-      phone: user.phoneNumber ?? null,
-      photoUrl: user.photoURL ?? null,
-      preferredLocale: 'en-IN',
-      defaultBusinessId: null,
-      platformRole: 'user',
-      fcmTokens: [],
-      marketingConsent: {
-        emailOptIn: true,
-        updatedAt: nowIso,
-      },
-      onboardingCompleted: false,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    };
-    await setDoc(ref, profile);
-  } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, `users/${user.uid}`);
+  const existing = inFlightProfileEnsures.get(user.uid);
+  if (existing) {
+    return existing;
   }
+
+  const run = (async () => {
+    const db = getFirebaseDb();
+    const ref = doc(db, 'users', user.uid);
+    try {
+      const tokenResult = await user.getIdTokenResult();
+      const tokenEmail =
+        typeof tokenResult.claims.email === 'string' && tokenResult.claims.email.length > 0
+          ? tokenResult.claims.email
+          : (user.email ?? '');
+      const tokenEmailVerified = tokenResult.claims.email_verified === true;
+
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (snap.exists()) {
+          const data = snap.data() as Partial<UserProfile>;
+          if (data.emailVerified !== tokenEmailVerified) {
+            tx.update(ref, {
+              emailVerified: tokenEmailVerified,
+              updatedAt: new Date().toISOString(),
+            });
+          }
+          return;
+        }
+
+        const nowIso = new Date().toISOString();
+        const rawName =
+          displayNameOverride?.trim() ||
+          user.displayName?.trim() ||
+          (tokenEmail ? tokenEmail.split('@')[0]! : 'FieldPro User');
+        const profile: UserProfile = {
+          uid: user.uid,
+          email: tokenEmail,
+          emailVerified: tokenEmailVerified,
+          displayName: rawName.slice(0, 120),
+          phone: user.phoneNumber ? user.phoneNumber.slice(0, 24) : null,
+          photoUrl: user.photoURL ? user.photoURL.slice(0, 2048) : null,
+          preferredLocale: 'en-IN',
+          defaultBusinessId: null,
+          platformRole: 'user',
+          fcmTokens: [],
+          marketingConsent: {
+            emailOptIn: true,
+            updatedAt: nowIso,
+          },
+          onboardingCompleted: false,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        tx.set(ref, profile);
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `users/${user.uid}`);
+    } finally {
+      inFlightProfileEnsures.delete(user.uid);
+    }
+  })();
+
+  inFlightProfileEnsures.set(user.uid, run);
+  return run;
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
