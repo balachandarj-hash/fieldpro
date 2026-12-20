@@ -1,10 +1,19 @@
 import 'package:go_router/go_router.dart';
+import '../../features/auth/auth_and_onboarding_screens.dart';
 import '../../features/sections/section_screens.dart';
 import '../../features/shell/app_shell_screen.dart';
 
 final appRouter = GoRouter(
   initialLocation: '/dashboard',
   routes: [
+    GoRoute(
+      path: '/login',
+      builder: (context, state) => const LoginScreen(),
+    ),
+    GoRoute(
+      path: '/onboarding',
+      builder: (context, state) => const OnboardingWizardScreen(),
+    ),
     ShellRoute(
       builder: (context, state, child) => AppShellScreen(
         location: state.uri.toString(),

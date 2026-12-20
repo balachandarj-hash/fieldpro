@@ -9,18 +9,20 @@ import {
   CreditCard,
   FileSpreadsheet,
   FileText,
+  HardHat,
   HelpCircle,
   LayoutDashboard,
+  LogOut,
   Menu,
   Receipt,
   Settings,
   ShieldCheck,
   Users,
   Wrench,
-  HardHat,
   X,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { useAuth } from '@/lib/auth';
 
 const PRIMARY_NAV = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -50,6 +52,9 @@ const MOBILE_BOTTOM_NAV = [
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const { user, activeBusiness, membership, signInWithGoogle, signOutUser } = useAuth();
+
+  const planLabel = activeBusiness?.entitlements.planId === 'pro' ? 'Pro Plan' : 'Free Plan';
 
   const renderLinks = (items: typeof PRIMARY_NAV, onClick?: () => void) =>
     items.map((item) => {
@@ -89,17 +94,19 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         <div className="border-t border-slate-800 p-4">
           <div className="rounded-xl bg-slate-900 p-3">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-white">Free Plan</span>
-              <span className="text-slate-400">Phase 2 Shell</span>
+              <span className="font-semibold text-white">{planLabel}</span>
+              <span className="text-slate-400">
+                {activeBusiness ? `${activeBusiness.country} · ${activeBusiness.currency}` : 'Guest'}
+              </span>
             </div>
-            <p className="mt-1 text-xs text-slate-400">
-              Live quota meters connect in Phase 3 &amp; 6.
+            <p className="mt-1 truncate text-xs text-slate-400">
+              {activeBusiness ? activeBusiness.name : 'Sign in to sync your business'}
             </p>
             <Link
               href="/subscription"
               className="mt-2.5 block rounded-lg bg-blue-700 py-1.5 text-center text-xs font-semibold text-white hover:bg-blue-600"
             >
-              View Plans
+              Manage Plan
             </Link>
           </div>
         </div>
@@ -148,31 +155,54 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               <Menu className="h-5 w-5" />
             </button>
             <div>
-              <p className="text-sm font-semibold text-slate-900">FieldPro Workspace</p>
-              <p className="text-xs text-slate-500">Multi-tenant SaaS Foundation</p>
+              <p className="text-sm font-semibold text-slate-900">
+                {activeBusiness?.name ?? 'FieldPro Workspace'}
+              </p>
+              <p className="text-xs text-slate-500">
+                {user
+                  ? `${user.email} · ${membership?.role?.replace('_', ' ') ?? 'Setup pending'}`
+                  : 'Not signed in'}
+              </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5">
-            <Link
-              href="/onboarding"
-              className="hidden rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:inline-flex"
-            >
-              Onboarding Wizard
-            </Link>
-            <Link
-              href="/jobs"
-              className="rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800"
-            >
-              + New Job
-            </Link>
-            <Link
-              href="/support"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
-              aria-label="Notifications and Support"
-            >
-              <Bell className="h-4 w-4" />
-            </Link>
+            {user ? (
+              <>
+                {!activeBusiness && (
+                  <Link
+                    href="/onboarding"
+                    className="rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800"
+                  >
+                    Complete Onboarding
+                  </Link>
+                )}
+                <Link
+                  href="/support"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
+                  aria-label="Notifications and Support"
+                >
+                  <Bell className="h-4 w-4" />
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => void signOutUser()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Sign out</span>
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                id="dashboard-google-signin"
+                onClick={() => void signInWithGoogle()}
+                className="rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800"
+              >
+                Sign in with Google
+              </button>
+            )}
           </div>
         </header>
 

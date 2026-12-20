@@ -2,24 +2,47 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { BrandLogo } from '@/components/BrandLogo';
+import { useAuth } from '@/lib/auth';
 
 export default function RegisterPage() {
+  const router = useRouter();
+  const { signInWithGoogle, registerWithEmail, authError, standaloneFallbackUrl, clearAuthError } =
+    useAuth();
+
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [verificationSent, setVerificationSent] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleGoogle = async () => {
+    setLocalError(null);
+    setSubmitting(true);
+    const signedIn = await signInWithGoogle();
+    setSubmitting(false);
+    if (signedIn) {
+      router.push('/onboarding');
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setLocalError(null);
+    clearAuthError();
     if (!acceptedTerms) {
-      setStatusMessage('Please accept the Terms of Service and Privacy Policy to continue.');
+      setLocalError('Please accept the Terms of Service and Privacy Policy to continue.');
       return;
     }
-    setStatusMessage(
-      'Phase 2 Foundation UI: Live Firebase Authentication & email verification are wired in Phase 3. You can preview the Onboarding Wizard now.',
-    );
+    setSubmitting(true);
+    const created = await registerWithEmail(name, email, password);
+    setSubmitting(false);
+    if (created) {
+      setVerificationSent(true);
+    }
   };
 
   return (
@@ -41,15 +64,26 @@ export default function RegisterPage() {
           <button
             type="button"
             id="register-google-btn"
-            onClick={() =>
-              setStatusMessage(
-                'Google Sign-In connects to Firebase Auth in Phase 3.',
-              )
-            }
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+            disabled={submitting}
+            onClick={handleGoogle}
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
           >
             Continue with Google
           </button>
+
+          {standaloneFallbackUrl && (
+            <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              Popup sign-in may be blocked in embedded previews.{' '}
+              <a
+                href={standaloneFallbackUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold underline"
+              >
+                Open in Browser to Sign In
+              </a>
+            </div>
+          )}
 
           <div className="my-5 flex items-center gap-3">
             <div className="h-px flex-1 bg-slate-200" />
@@ -73,7 +107,10 @@ export default function RegisterPage() {
               />
             </div>
             <div>
-              <label htmlFor="register-email" className="block text-xs font-semibold text-slate-700">
+              <label
+                htmlFor="register-email"
+                className="block text-xs font-semibold text-slate-700"
+              >
                 Work Email
               </label>
               <input
@@ -125,14 +162,23 @@ export default function RegisterPage() {
               </span>
             </label>
 
-            {statusMessage && (
+            {(localError || authError) && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800"
+              >
+                {localError || authError}
+              </div>
+            )}
+
+            {verificationSent && (
               <div
                 role="status"
-                className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900"
+                className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900"
               >
-                {statusMessage}{' '}
+                Account created! Please check your inbox to verify your email, then{' '}
                 <Link href="/onboarding" className="font-semibold underline">
-                  Preview Onboarding Wizard →
+                  continue to Business Onboarding →
                 </Link>
               </div>
             )}
@@ -140,9 +186,10 @@ export default function RegisterPage() {
             <button
               type="submit"
               id="register-submit-btn"
-              className="w-full rounded-xl bg-blue-700 py-3 text-sm font-semibold text-white hover:bg-blue-800"
+              disabled={submitting}
+              className="w-full rounded-xl bg-blue-700 py-3 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
             >
-              Create Free Account
+              {submitting ? 'Creating Account...' : 'Create Free Account'}
             </button>
           </form>
 

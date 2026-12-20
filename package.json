@@ -8,15 +8,18 @@
   },
   "scripts": {
     "build:packages": "pnpm --filter \"@fieldpro/*\" build",
-    "test:packages": "pnpm --filter \"@fieldpro/*\" test",
-    "typecheck:packages": "pnpm --filter \"@fieldpro/*\" typecheck",
+    "test:packages": "pnpm --filter \"@fieldpro/shared-models\" --filter \"@fieldpro/validation\" --filter \"@fieldpro/business-rules\" test",
+    "typecheck:packages": "pnpm --filter \"@fieldpro/shared-models\" --filter \"@fieldpro/validation\" --filter \"@fieldpro/business-rules\" typecheck",
+    "functions:build": "pnpm --filter @fieldpro/functions build",
+    "functions:test": "pnpm --filter @fieldpro/functions test",
+    "functions:typecheck": "pnpm --filter @fieldpro/functions typecheck",
     "web:dev": "pnpm --filter @fieldpro/web dev",
     "web:build": "pnpm --filter @fieldpro/web build",
     "web:lint": "pnpm --filter @fieldpro/web lint",
     "web:typecheck": "pnpm --filter @fieldpro/web typecheck",
-    "build": "pnpm build:packages && pnpm web:build",
-    "test": "pnpm test:packages",
-    "typecheck": "pnpm typecheck:packages && pnpm web:typecheck"
+    "build": "pnpm build:packages && pnpm functions:build && pnpm web:build",
+    "test": "pnpm test:packages && pnpm functions:test",
+    "typecheck": "pnpm typecheck:packages && pnpm functions:typecheck && pnpm web:typecheck"
   },
   "devDependencies": {
     "typescript": "^5.8.2",

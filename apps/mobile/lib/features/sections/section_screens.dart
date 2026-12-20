@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/providers/app_state_provider.dart';
@@ -277,6 +278,22 @@ class SettingsScreen extends ConsumerWidget {
                     isTech ? BusinessRole.technician : BusinessRole.businessOwner,
                   ),
                 ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.login),
+                title: const Text('Account Sign In'),
+                subtitle: const Text('Firebase Auth (Google & Email)'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.go('/login'),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.rocket_launch_outlined),
+                title: const Text('Business Onboarding Wizard'),
+                subtitle: const Text('Configure country, currency & HVAC services'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.go('/onboarding'),
               ),
             ],
           ),

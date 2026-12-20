@@ -1,0 +1,1076 @@
+rules_version = '2';
+
+// Assumed Data Model (FieldPro Multi-Tenant FSM SaaS):
+// - users/{uid}: { uid, email(==token.email), emailVerified(==token.email_verified), displayName, phone, photoUrl, preferredLocale, defaultBusinessId, platformRole('user'), fcmTokens(<=5 validated strings), marketingConsent, onboardingCompleted, createdAt, updatedAt }
+// - businesses/{businessId}: { businessId, name, category, country/currency paired & immutable, timezone, email, phone, address, servicesOffered(<=8 validated), defaultServiceCategories, taxSettings, documentSettings, ownerUid, entitlements, usage, referralCode, referredByCode, acquisitionSource, status, createdAt, updatedAt }
+// - memberships/{businessId}_{uid}: Atomic onboarding owner membership (invitedByUid==null, technicianId verified via getAfter)
+// - customers/{customerId}: Tenant-isolated customers (equipmentProfiles <=5 all validated, totalJobsCount server-immutable)
+// - technicians/{technicianId}: Tenant-isolated technicians (skills <=8 all validated, Free-plan maxTechnicians enforced, activeJobsCount/completedJobsCount server-immutable, uid verified as active member)
+// - jobs/{jobId}: Tenant-isolated jobs (checklist <=8, beforePhotos <=5, afterPhotos <=5 all validated; technicians scoped to assignedTechnicianUid & non-cancel/non-reopen transitions)
+// - quotations/{quotationId}: Tenant-isolated quotations (lineItems <=10 all validated, currency immutable, convertedInvoiceId null on create & verified on update)
+// - invoices/{invoiceId}: Tenant-isolated invoices (lineItems <=10 all validated, currency immutable)
+// - payments/{paymentId}: Immutable tenant-isolated invoice payments (verified invoiceId matches businessId & customerId)
+// - reminders/{reminderId}: Tenant-isolated reminders (channels enum-validated, assignedUid active member)
+// - subscriptions/{businessId}: Server-controlled canonical SaaS subscription record (client write denied)
+// - subscription_events/{eventId}: Server-controlled idempotent webhook ledger (client write denied)
+// - notifications/{notificationId}: Server-dispatched per-user alerts (recipient may mark isRead/readAt only)
+// - support_conversations/{conversationId}: Tenant-scoped ticket metadata (non-admins cannot forge admin/escalation fields)
+// - support_conversations/{conversationId}/messages/{messageId}: Append-only message subcollection (citations <=5 all validated; blocked on resolved/closed threads)
+// - audit_logs/{logId}: Server-only append-only security/billing audit log
+// - platform_config/{configId}: Super-admin-managed runtime pricing ('plans') & feature flags ('feature_flags')
+//
+// Access Matrix:
+// - Super Admin (ecopower2026@gmail.com, verified): read platform collections & manage platform_config/support.
+// - Business Owner / Admin (on active business): full tenant-scoped CRUD on operational records within quota; read subscriptions; cannot mutate entitlements, usage, memberships, derived counters, audit_logs, subscriptions, or set custom logo on Free plan.
+// - Technician (on active business): read/update ONLY assigned jobs (active statuses -> in_progress/completed only), read own technician profile, read tenant customers/assigned reminders; zero access to financials/subscriptions/settings.
+// - Suspended/deleted businesses: operational writes blocked; reads retained for export/support.
+// - Cross-tenant & unauthenticated users: DENY ALL.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---- Core Auth, Tenant & Foreign-Key Helpers ----
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isAuthenticated() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'ecopower2026@gmail.com';
+    }
+
+    function membershipDoc(businessId) {
+      return get(/databases/$(database)/documents/memberships/$(businessId + '_' + request.auth.uid));
+    }
+
+    function isActiveMember(businessId) {
+      return isVerifiedUser()
+        && businessId is string
+        && businessId.size() > 0
+        && exists(/databases/$(database)/documents/memberships/$(businessId + '_' + request.auth.uid))
+        && membershipDoc(businessId).data.status == 'active';
+    }
+
+    function isActiveBusiness(businessId) {
+      return businessId is string
+        && businessId.size() > 0
+        && exists(/databases/$(database)/documents/businesses/$(businessId))
+        && get(/databases/$(database)/documents/businesses/$(businessId)).data.status == 'active';
+    }
+
+    function hasTechnicianSeatAvailable(businessId) {
+      return isActiveBusiness(businessId)
+        && get(/databases/$(database)/documents/businesses/$(businessId)).data.usage.activeTechnicians
+          < get(/databases/$(database)/documents/businesses/$(businessId)).data.entitlements.maxTechnicians;
+    }
+
+    function isBusinessOwner(businessId) {
+      return isActiveMember(businessId) && membershipDoc(businessId).data.role == 'business_owner';
+    }
+
+    function isBusinessManager(businessId) {
+      return isActiveMember(businessId)
+        && (membershipDoc(businessId).data.role == 'business_owner'
+          || membershipDoc(businessId).data.role == 'business_admin');
+    }
+
+    function isBusinessTechnician(businessId) {
+      return isActiveMember(businessId) && membershipDoc(businessId).data.role == 'technician';
+    }
+
+    function isUidActiveMember(uid, businessId) {
+      return uid is string
+        && uid.size() > 0
+        && exists(/databases/$(database)/documents/memberships/$(businessId + '_' + uid))
+        && get(/databases/$(database)/documents/memberships/$(businessId + '_' + uid)).data.status == 'active';
+    }
+
+    function customerBelongsToBusiness(customerId, businessId) {
+      return customerId is string
+        && customerId.size() > 0
+        && exists(/databases/$(database)/documents/customers/$(customerId))
+        && get(/databases/$(database)/documents/customers/$(customerId)).data.businessId == businessId;
+    }
+
+    function jobBelongsToBusiness(jobId, businessId) {
+      return jobId is string
+        && jobId.size() > 0
+        && exists(/databases/$(database)/documents/jobs/$(jobId))
+        && get(/databases/$(database)/documents/jobs/$(jobId)).data.businessId == businessId;
+    }
+
+    function quotationBelongsToBusiness(quotationId, businessId) {
+      return quotationId is string
+        && quotationId.size() > 0
+        && exists(/databases/$(database)/documents/quotations/$(quotationId))
+        && get(/databases/$(database)/documents/quotations/$(quotationId)).data.businessId == businessId;
+    }
+
+    function invoiceBelongsToBusiness(invoiceId, businessId) {
+      return invoiceId is string
+        && invoiceId.size() > 0
+        && exists(/databases/$(database)/documents/invoices/$(invoiceId))
+        && get(/databases/$(database)/documents/invoices/$(invoiceId)).data.businessId == businessId;
+    }
+
+    function invoiceMatchesBusinessAndCustomer(invoiceId, businessId, customerId) {
+      return invoiceBelongsToBusiness(invoiceId, businessId)
+        && get(/databases/$(database)/documents/invoices/$(invoiceId)).data.customerId == customerId;
+    }
+
+    function technicianBelongsToBusiness(techId, businessId) {
+      return techId is string
+        && techId.size() > 0
+        && exists(/databases/$(database)/documents/technicians/$(techId))
+        && get(/databases/$(database)/documents/technicians/$(techId)).data.businessId == businessId;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isOptionalString(val, maxLen) {
+      return val == null || (val is string && val.size() <= maxLen);
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() <= 320
+        && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$");
+    }
+
+    // ---- Bounded Element-Wise List Validators (Anti-DoS) ----
+    function isValidStringList5(arr, maxLen) {
+      return arr is list
+        && arr.size() <= 5
+        && arr.size() == arr.toSet().size()
+        && (arr.size() < 1 || isNonEmptyString(arr[0], maxLen))
+        && (arr.size() < 2 || isNonEmptyString(arr[1], maxLen))
+        && (arr.size() < 3 || isNonEmptyString(arr[2], maxLen))
+        && (arr.size() < 4 || isNonEmptyString(arr[3], maxLen))
+        && (arr.size() < 5 || isNonEmptyString(arr[4], maxLen));
+    }
+
+    function isValidStringList8(arr, maxLen) {
+      return arr is list
+        && arr.size() <= 8
+        && arr.size() == arr.toSet().size()
+        && (arr.size() < 1 || isNonEmptyString(arr[0], maxLen))
+        && (arr.size() < 2 || isNonEmptyString(arr[1], maxLen))
+        && (arr.size() < 3 || isNonEmptyString(arr[2], maxLen))
+        && (arr.size() < 4 || isNonEmptyString(arr[3], maxLen))
+        && (arr.size() < 5 || isNonEmptyString(arr[4], maxLen))
+        && (arr.size() < 6 || isNonEmptyString(arr[5], maxLen))
+        && (arr.size() < 7 || isNonEmptyString(arr[6], maxLen))
+        && (arr.size() < 8 || isNonEmptyString(arr[7], maxLen));
+    }
+
+    function isValidAddress(addr) {
+      return addr is map
+        && addr.keys().hasAll(['line1', 'city', 'state', 'postalCode', 'country'])
+        && addr.keys().hasOnly(['line1', 'line2', 'city', 'state', 'postalCode', 'country'])
+        && isNonEmptyString(addr.line1, 160)
+        && (!('line2' in addr) || isOptionalString(addr.line2, 160))
+        && isNonEmptyString(addr.city, 80)
+        && isNonEmptyString(addr.state, 80)
+        && isNonEmptyString(addr.postalCode, 16)
+        && (addr.country == 'IN' || addr.country == 'US');
+    }
+
+    // ---- Entity Validators ----
+    function isValidUser(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'emailVerified', 'displayName', 'preferredLocale',
+          'platformRole', 'fcmTokens', 'marketingConsent', 'onboardingCompleted',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'emailVerified', 'displayName', 'phone', 'photoUrl',
+          'preferredLocale', 'defaultBusinessId', 'platformRole', 'fcmTokens',
+          'marketingConsent', 'onboardingCompleted', 'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyString(data.uid, 128)
+        && isValidEmail(data.email)
+        && data.emailVerified is bool
+        && isNonEmptyString(data.displayName, 120)
+        && (!('phone' in data) || isOptionalString(data.phone, 24))
+        && (!('photoUrl' in data) || isOptionalString(data.photoUrl, 2048))
+        && (data.preferredLocale == 'en-IN' || data.preferredLocale == 'en-US' || data.preferredLocale == 'ta-IN')
+        && (!('defaultBusinessId' in data) || isOptionalString(data.defaultBusinessId, 128))
+        && (data.platformRole == 'user' || data.platformRole == 'super_admin')
+        && isValidStringList5(data.fcmTokens, 512)
+        && data.marketingConsent is map
+        && data.marketingConsent.keys().hasAll(['emailOptIn', 'updatedAt'])
+        && data.marketingConsent.keys().hasOnly(['emailOptIn', 'updatedAt'])
+        && data.marketingConsent.emailOptIn is bool
+        && isNonEmptyString(data.marketingConsent.updatedAt, 40)
+        && data.onboardingCompleted is bool
+        && isNonEmptyString(data.createdAt, 40)
+        && isNonEmptyString(data.updatedAt, 40);
+    }
+
+    function isValidBusinessBase(data) {
+      return data.keys().hasAll([
+          'businessId', 'name', 'category', 'country', 'currency', 'timezone',
+          'email', 'phone', 'address', 'servicesOffered', 'defaultServiceCategories',
+          'taxSettings', 'documentSettings', 'ownerUid', 'entitlements', 'usage',
+          'referralCode', 'acquisitionSource', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'name', 'category', 'country', 'currency', 'timezone',
+          'email', 'phone', 'address', 'servicesOffered', 'defaultServiceCategories',
+          'taxSettings', 'documentSettings', 'ownerUid', 'entitlements', 'usage',
+          'referralCode', 'referredByCode', 'acquisitionSource', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyString(data.businessId, 128)
+        && isNonEmptyString(data.name, 120)
+        && data.category in ['hvac', 'ac_repair', 'hvac_install', 'solar', 'electrical', 'plumbing', 'general_maintenance']
+        && ((data.country == 'IN' && data.currency == 'INR')
+          || (data.country == 'US' && data.currency == 'USD'))
+        && isNonEmptyString(data.timezone, 64)
+        && isValidEmail(data.email)
+        && isNonEmptyString(data.phone, 24)
+        && isValidAddress(data.address)
+        && data.servicesOffered is list
+        && data.servicesOffered.size() >= 1
+        && isValidStringList8(data.servicesOffered, 60)
+        && data.defaultServiceCategories is list
+        && data.defaultServiceCategories.size() >= 1
+        && data.defaultServiceCategories.size() <= 5
+        && data.defaultServiceCategories.size() == data.defaultServiceCategories.toSet().size()
+        && data.defaultServiceCategories.hasOnly([
+          'Repair', 'Installation', 'Preventive Maintenance', 'Gas Refill', 'AMC Service'
+        ])
+        && data.taxSettings is map
+        && data.taxSettings.keys().hasAll(['taxLabel', 'defaultTaxRateBps'])
+        && data.taxSettings.keys().hasOnly(['taxLabel', 'taxId', 'defaultTaxRateBps'])
+        && (data.taxSettings.taxLabel == 'GST' || data.taxSettings.taxLabel == 'Sales Tax')
+        && (!('taxId' in data.taxSettings) || isOptionalString(data.taxSettings.taxId, 40))
+        && data.taxSettings.defaultTaxRateBps is int
+        && data.taxSettings.defaultTaxRateBps >= 0 && data.taxSettings.defaultTaxRateBps <= 5000
+        && data.documentSettings is map
+        && data.documentSettings.keys().hasAll(['quotationPrefix', 'nextQuotationSeq', 'invoicePrefix', 'nextInvoiceSeq', 'paymentTermsDays'])
+        && data.documentSettings.keys().hasOnly(['quotationPrefix', 'nextQuotationSeq', 'invoicePrefix', 'nextInvoiceSeq', 'paymentTermsDays', 'footerNotes', 'logoStoragePath'])
+        && isNonEmptyString(data.documentSettings.quotationPrefix, 8)
+        && isNonEmptyString(data.documentSettings.invoicePrefix, 8)
+        && data.documentSettings.nextQuotationSeq is int && data.documentSettings.nextQuotationSeq >= 1
+        && data.documentSettings.nextInvoiceSeq is int && data.documentSettings.nextInvoiceSeq >= 1
+        && data.documentSettings.paymentTermsDays is int && data.documentSettings.paymentTermsDays >= 0 && data.documentSettings.paymentTermsDays <= 365
+        && (!('footerNotes' in data.documentSettings) || isOptionalString(data.documentSettings.footerNotes, 500))
+        && (!('logoStoragePath' in data.documentSettings) || isOptionalString(data.documentSettings.logoStoragePath, 300))
+        && isNonEmptyString(data.ownerUid, 128)
+        && isNonEmptyString(data.referralCode, 32)
+        && (!('referredByCode' in data) || isOptionalString(data.referredByCode, 32))
+        && data.acquisitionSource in ['organic', 'referral', 'campaign', 'direct']
+        && data.status in ['active', 'suspended', 'pending_deletion']
+        && isNonEmptyString(data.createdAt, 40)
+        && isNonEmptyString(data.updatedAt, 40);
+    }
+
+    function isValidNewFreeBusiness(data) {
+      return isValidBusinessBase(data)
+        && data.status == 'active'
+        && (!('logoStoragePath' in data.documentSettings) || data.documentSettings.logoStoragePath == null)
+        && data.entitlements is map
+        && data.entitlements.keys().hasAll([
+          'planId', 'status', 'maxCustomers', 'maxMonthlyJobs',
+          'maxMonthlyQuotations', 'maxMonthlyInvoices', 'maxTechnicians',
+          'customBranding', 'advancedReminders', 'detailedReports', 'extendedBackup'
+        ])
+        && data.entitlements.keys().hasOnly([
+          'planId', 'status', 'maxCustomers', 'maxMonthlyJobs',
+          'maxMonthlyQuotations', 'maxMonthlyInvoices', 'maxTechnicians',
+          'customBranding', 'advancedReminders', 'detailedReports', 'extendedBackup'
+        ])
+        && data.entitlements.planId == 'free'
+        && data.entitlements.status == 'active'
+        && data.entitlements.maxCustomers == 25
+        && data.entitlements.maxMonthlyJobs == 30
+        && data.entitlements.maxMonthlyQuotations == 10
+        && data.entitlements.maxMonthlyInvoices == 10
+        && data.entitlements.maxTechnicians == 1
+        && data.entitlements.customBranding == false
+        && data.entitlements.advancedReminders == false
+        && data.entitlements.detailedReports == false
+        && data.entitlements.extendedBackup == false
+        && data.usage is map
+        && data.usage.keys().hasAll([
+          'periodKey', 'totalCustomers', 'monthlyJobs',
+          'monthlyQuotations', 'monthlyInvoices', 'activeTechnicians'
+        ])
+        && data.usage.keys().hasOnly([
+          'periodKey', 'totalCustomers', 'monthlyJobs',
+          'monthlyQuotations', 'monthlyInvoices', 'activeTechnicians'
+        ])
+        && isNonEmptyString(data.usage.periodKey, 10)
+        && data.usage.totalCustomers == 0
+        && data.usage.monthlyJobs == 0
+        && data.usage.monthlyQuotations == 0
+        && data.usage.monthlyInvoices == 0
+        && data.usage.activeTechnicians == 1;
+    }
+
+    function isValidMembership(data) {
+      return data.keys().hasAll([
+          'membershipId', 'businessId', 'uid', 'email', 'displayName',
+          'role', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'membershipId', 'businessId', 'uid', 'email', 'displayName',
+          'role', 'status', 'technicianId', 'invitedByUid', 'joinedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyString(data.membershipId, 260)
+        && isNonEmptyString(data.businessId, 128)
+        && isNonEmptyString(data.uid, 128)
+        && isValidEmail(data.email)
+        && isNonEmptyString(data.displayName, 120)
+        && data.role in ['business_owner', 'business_admin', 'technician']
+        && data.status in ['active', 'invited', 'revoked']
+        && (!('technicianId' in data) || isOptionalString(data.technicianId, 128))
+        && (!('invitedByUid' in data) || isOptionalString(data.invitedByUid, 128))
+        && (!('joinedAt' in data) || isOptionalString(data.joinedAt, 40))
+        && isNonEmptyString(data.createdAt, 40)
+        && isNonEmptyString(data.updatedAt, 40);
+    }
+
+    function isValidEquipmentItem(item) {
+      return item is map
+        && item.keys().hasAll(['id', 'type', 'brand'])
+        && item.keys().hasOnly(['id', 'type', 'brand', 'model', 'serialNumber', 'capacity', 'installedDate'])
+        && isNonEmptyString(item.id, 64)
+        && isNonEmptyString(item.type, 60)
+        && isNonEmptyString(item.brand, 60)
+        && (!('model' in item) || isOptionalString(item.model, 80))
+        && (!('serialNumber' in item) || isOptionalString(item.serialNumber, 80))
+        && (!('capacity' in item) || isOptionalString(item.capacity, 40))
+        && (!('installedDate' in item) || isOptionalString(item.installedDate, 40));
+    }
+
+    function isValidEquipmentList5(arr) {
+      return arr is list
+        && arr.size() <= 5
+        && (arr.size() < 1 || isValidEquipmentItem(arr[0]))
+        && (arr.size() < 2 || isValidEquipmentItem(arr[1]))
+        && (arr.size() < 3 || isValidEquipmentItem(arr[2]))
+        && (arr.size() < 4 || isValidEquipmentItem(arr[3]))
+        && (arr.size() < 5 || isValidEquipmentItem(arr[4]));
+    }
+
+    function isValidCustomer(data) {
+      return data.keys().hasAll([
+          'customerId', 'businessId', 'name', 'phone', 'address',
+          'customerType', 'equipmentProfiles', 'totalJobsCount',
+          'isArchived', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'customerId', 'businessId', 'name', 'phone', 'alternatePhone',
+          'email', 'address', 'customerType', 'equipmentProfiles', 'notes',
+          'totalJobsCount', 'lastServiceAt', 'isArchived', 'createdByUid',
+          'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyString(data.customerId, 128)
+        && isNonEmptyString(data.businessId, 128)
+        && isNonEmptyString(data.name, 120)
+        && isNonEmptyString(data.phone, 24)
+        && (!('alternatePhone' in data) || isOptionalString(data.alternatePhone, 24))
+        && (!('email' in data) || data.email == null || data.email == '' || isValidEmail(data.email))
+        && isValidAddress(data.address)
+        && (data.customerType == 'residential' || data.customerType == 'commercial')
+        && isValidEquipmentList5(data.equipmentProfiles)
+        && (!('notes' in data) || isOptionalString(data.notes, 1000))
+        && data.totalJobsCount is int && data.totalJobsCount >= 0
+        && (!('lastServiceAt' in data) || isOptionalString(data.lastServiceAt, 40))
+        && data.isArchived is bool
+        && isNonEmptyString(data.createdByUid, 128)
+        && isNonEmptyString(data.createdAt, 40)
+        && isNonEmptyString(data.updatedAt, 40);
+    }
+
+    function isValidTechnician(data) {
+      return data.keys().hasAll([
+          'technicianId', 'businessId', 'name', 'phone', 'email', 'skills',
+          'availabilityStatus', 'activeJobsCount', 'completedJobsCount',
+          'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'technicianId', 'businessId', 'uid', 'name', 'phone', 'email', 'skills',
+          'availabilityStatus', 'activeJobsCount', 'completedJobsCount',
+          'isActive', 'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyString(data.technicianId, 128)
+        && isNonEmptyString(data.businessId, 128)
+        && (!('uid' in data) || isOptionalString(data.uid, 128))
+        && isNonEmptyString(data.name, 120)
+        && isNonEmptyString(data.phone, 24)
+        && isValidEmail(data.email)
+        && isValidStringList8(data.skills, 60)
+        && data.availabilityStatus in ['available', 'on_job', 'off_duty']
+        && data.activeJobsCount is int && data.activeJobsCount >= 0
+        && data.completedJobsCount is int && data.completedJobsCount >= 0
+        && data.isActive is bool
+        && isNonEmptyString(data.createdAt, 40)
+        && isNonEmptyString(data.updatedAt, 40);
+    }
+
+    function isValidChecklistItem(item) {
+      return item is map
+        && item.keys().hasAll(['id', 'label', 'completed'])
+        && item.keys().hasOnly(['id', 'label', 'completed'])
+        && isNonEmptyString(item.id, 64)
+        && isNonEmptyString(item.label, 140)
+        && item.completed is bool;
+    }
+
+    function isValidChecklistList8(arr) {
+      return arr is list
+        && arr.size() <= 8
+        && (arr.size() < 1 || isValidChecklistItem(arr[0]))
+        && (arr.size() < 2 || isValidChecklistItem(arr[1]))
+        && (arr.size() < 3 || isValidChecklistItem(arr[2]))
+        && (arr.size() < 4 || isValidChecklistItem(arr[3]))
+        && (arr.size() < 5 || isValidChecklistItem(arr[4]))
+        && (arr.size() < 6 || isValidChecklistItem(arr[5]))
+        && (arr.size() < 7 || isValidChecklistItem(arr[6]))
+        && (arr.size() < 8 || isValidChecklistItem(arr[7]));
+    }
+
+    function isValidJobPhoto(photo) {
+      return photo is map
+        && photo.keys().hasAll(['storagePath', 'uploadedAt', 'uploadedByUid'])
+        && photo.keys().hasOnly(['storagePath', 'caption', 'uploadedAt', 'uploadedByUid'])
+        && isNonEmptyString(photo.storagePath, 300)
+        && (!('caption' in photo) || isOptionalString(photo.caption, 200))
+        && isNonEmptyString(photo.uploadedAt, 40)
+        && isNonEmptyString(photo.uploadedByUid, 128);
+    }
+
+    function isValidJobPhotoList5(arr) {
+      return arr is list
+        && arr.size() <= 5
+        && (arr.size() < 1 || isValidJobPhoto(arr[0]))
+        && (arr.size() < 2 || isValidJobPhoto(arr[1]))
+        && (arr.size() < 3 || isValidJobPhoto(arr[2]))
+        && (arr.size() < 4 || isValidJobPhoto(arr[3]))
+        && (arr.size() < 5 || isValidJobPhoto(arr[4]));
+    }
+
+    function isValidJob(data) {
+      return data.keys().hasAll([
+          'jobId', 'businessId', 'jobNumber', 'customerId', 'customerNameSnapshot',
+          'customerPhoneSnapshot', 'serviceAddressSnapshot', 'title', 'serviceCategory',
+          'description', 'priority', 'status', 'scheduledStartAt', 'checklist',
+          'beforePhotos', 'afterPhotos', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'jobId', 'businessId', 'jobNumber', 'customerId', 'customerNameSnapshot',
+          'customerPhoneSnapshot', 'serviceAddressSnapshot', 'title', 'serviceCategory',
+          'description', 'priority', 'status', 'assignedTechnicianId',
+          'assignedTechnicianUid', 'assignedTechnicianName', 'scheduledStartAt',
+          'scheduledEndAt', 'startedAt', 'completedAt', 'checklist', 'beforePhotos',
+          'afterPhotos', 'technicianNotes', 'quotationId', 'invoiceId',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyString(data.jobId, 128)
+        && isNonEmptyString(data.businessId, 128)
+        && isNonEmptyString(data.jobNumber, 40)
+        && isNonEmptyString(data.customerId, 128)
+        && isNonEmptyString(data.customerNameSnapshot, 120)
+        && isNonEmptyString(data.customerPhoneSnapshot, 24)
+        && isNonEmptyString(data.serviceAddressSnapshot, 300)
+        && isNonEmptyString(data.title, 140)
+        && isNonEmptyString(data.serviceCategory, 60)
+        && data.description is string && data.description.size() <= 2000
+        && data.priority in ['low', 'normal', 'high', 'urgent']
+        && data.status in ['scheduled', 'en_route', 'in_progress', 'completed', 'canceled']
+        && (!('assignedTechnicianId' in data) || isOptionalString(data.assignedTechnicianId, 128))
+        && (!('assignedTechnicianUid' in data) || isOptionalString(data.assignedTechnicianUid, 128))
+        && (!('assignedTechnicianName' in data) || isOptionalString(data.assignedTechnicianName, 120))
+        && isNonEmptyString(data.scheduledStartAt, 40)
+        && (!('scheduledEndAt' in data) || isOptionalString(data.scheduledEndAt, 40))
+        && (!('startedAt' in data) || isOptionalString(data.startedAt, 40))
+        && (!('completedAt' in data) || isOptionalString(data.completedAt, 40))
+        && isValidChecklistList8(data.checklist)
+        && isValidJobPhotoList5(data.beforePhotos)
+        && isValidJobPhotoList5(data.afterPhotos)
+        && (!('technicianNotes' in data) || isOptionalString(data.technicianNotes, 2000))
+        && (!('quotationId' in data) || isOptionalString(data.quotationId, 128))
+        && (!('invoiceId' in data) || isOptionalString(data.invoiceId, 128))
+        && isNonEmptyString(data.createdByUid, 128)
+        && isNonEmptyString(data.createdAt, 40)
+        && isNonEmptyString(data.updatedAt, 40);
+    }
+
+    function isValidLineItem(item) {
+      return item is map
+        && item.keys().hasAll(['id', 'description', 'quantity', 'unitPriceMinor', 'taxRateBps', 'lineTotalMinor'])
+        && item.keys().hasOnly(['id', 'description', 'quantity', 'unitPriceMinor', 'taxRateBps', 'lineTotalMinor'])
+        && isNonEmptyString(item.id, 64)
+        && isNonEmptyString(item.description, 200)
+        && item.quantity is number && item.quantity > 0 && item.quantity <= 10000
+        && item.unitPriceMinor is int && item.unitPriceMinor >= 0 && item.unitPriceMinor <= 1000000000
+        && item.taxRateBps is int && item.taxRateBps >= 0 && item.taxRateBps <= 5000
+        && item.lineTotalMinor is int && item.lineTotalMinor >= 0;
+    }
+
+    function isValidLineItemList10(arr) {
+      return arr is list
+        && arr.size() >= 1
+        && arr.size() <= 10
+        && isValidLineItem(arr[0])
+        && (arr.size() < 2 || isValidLineItem(arr[1]))
+        && (arr.size() < 3 || isValidLineItem(arr[2]))
+        && (arr.size() < 4 || isValidLineItem(arr[3]))
+        && (arr.size() < 5 || isValidLineItem(arr[4]))
+        && (arr.size() < 6 || isValidLineItem(arr[5]))
+        && (arr.size() < 7 || isValidLineItem(arr[6]))
+        && (arr.size() < 8 || isValidLineItem(arr[7]))
+        && (arr.size() < 9 || isValidLineItem(arr[8]))
+        && (arr.size() < 10 || isValidLineItem(arr[9]));
+    }
+
+    function isValidQuotation(data) {
+      return data.keys().hasAll([
+          'quotationId', 'businessId', 'quotationNumber', 'customerId',
+          'customerNameSnapshot', 'currency', 'lineItems', 'subtotalMinor',
+          'discountMinor', 'taxTotalMinor', 'grandTotalMinor', 'status',
+          'validUntil', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'quotationId', 'businessId', 'quotationNumber', 'customerId',
+          'customerNameSnapshot', 'jobId', 'currency', 'lineItems', 'subtotalMinor',
+          'discountMinor', 'taxTotalMinor', 'grandTotalMinor', 'status',
+          'validUntil', 'notes', 'pdfStoragePath', 'convertedInvoiceId',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyString(data.quotationId, 128)
+        && isNonEmptyString(data.businessId, 128)
+        && isNonEmptyString(data.quotationNumber, 40)
+        && isNonEmptyString(data.customerId, 128)
+        && isNonEmptyString(data.customerNameSnapshot, 120)
+        && (data.currency == 'INR' || data.currency == 'USD')
+        && isValidLineItemList10(data.lineItems)
+        && data.subtotalMinor is int && data.subtotalMinor >= 0
+        && data.discountMinor is int && data.discountMinor >= 0
+        && data.taxTotalMinor is int && data.taxTotalMinor >= 0
+        && data.grandTotalMinor is int && data.grandTotalMinor >= 0
+        && data.status in ['draft', 'sent', 'approved', 'rejected', 'expired', 'converted']
+        && isNonEmptyString(data.validUntil, 40)
+        && (!('jobId' in data) || isOptionalString(data.jobId, 128))
+        && (!('notes' in data) || isOptionalString(data.notes, 1000))
+        && (!('pdfStoragePath' in data) || isOptionalString(data.pdfStoragePath, 300))
+        && (!('convertedInvoiceId' in data) || isOptionalString(data.convertedInvoiceId, 128))
+        && isNonEmptyString(data.createdByUid, 128)
+        && isNonEmptyString(data.createdAt, 40)
+        && isNonEmptyString(data.updatedAt, 40);
+    }
+
+    function isValidInvoice(data) {
+      return data.keys().hasAll([
+          'invoiceId', 'businessId', 'invoiceNumber', 'customerId',
+          'customerNameSnapshot', 'currency', 'lineItems', 'subtotalMinor',
+          'discountMinor', 'taxTotalMinor', 'grandTotalMinor', 'amountPaidMinor',
+          'amountDueMinor', 'status', 'issuedAt', 'dueAt', 'createdByUid',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'invoiceId', 'businessId', 'invoiceNumber', 'customerId',
+          'customerNameSnapshot', 'jobId', 'quotationId', 'currency', 'lineItems',
+          'subtotalMinor', 'discountMinor', 'taxTotalMinor', 'grandTotalMinor',
+          'amountPaidMinor', 'amountDueMinor', 'status', 'issuedAt', 'dueAt',
+          'paidAt', 'notes', 'pdfStoragePath', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyString(data.invoiceId, 128)
+        && isNonEmptyString(data.businessId, 128)
+        && isNonEmptyString(data.invoiceNumber, 40)
+        && isNonEmptyString(data.customerId, 128)
+        && isNonEmptyString(data.customerNameSnapshot, 120)
+        && (data.currency == 'INR' || data.currency == 'USD')
+        && isValidLineItemList10(data.lineItems)
+        && data.subtotalMinor is int && data.subtotalMinor >= 0
+        && data.discountMinor is int && data.discountMinor >= 0
+        && data.taxTotalMinor is int && data.taxTotalMinor >= 0
+        && data.grandTotalMinor is int && data.grandTotalMinor >= 0
+        && data.amountPaidMinor is int && data.amountPaidMinor >= 0
+        && data.amountDueMinor is int && data.amountDueMinor >= 0
+        && data.status in ['draft', 'sent', 'partially_paid', 'paid', 'overdue', 'void']
+        && isNonEmptyString(data.issuedAt, 40)
+        && isNonEmptyString(data.dueAt, 40)
+        && (!('paidAt' in data) || isOptionalString(data.paidAt, 40))
+        && (!('jobId' in data) || isOptionalString(data.jobId, 128))
+        && (!('quotationId' in data) || isOptionalString(data.quotationId, 128))
+        && (!('notes' in data) || isOptionalString(data.notes, 1000))
+        && (!('pdfStoragePath' in data) || isOptionalString(data.pdfStoragePath, 300))
+        && isNonEmptyString(data.createdByUid, 128)
+        && isNonEmptyString(data.createdAt, 40)
+        && isNonEmptyString(data.updatedAt, 40);
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll([
+          'paymentId', 'businessId', 'invoiceId', 'customerId', 'currency',
+          'amountMinor', 'method', 'paidAt', 'recordedByUid', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'paymentId', 'businessId', 'invoiceId', 'customerId', 'currency',
+          'amountMinor', 'method', 'referenceNumber', 'notes', 'paidAt',
+          'recordedByUid', 'createdAt'
+        ])
+        && isNonEmptyString(data.paymentId, 128)
+        && isNonEmptyString(data.businessId, 128)
+        && isNonEmptyString(data.invoiceId, 128)
+        && isNonEmptyString(data.customerId, 128)
+        && (data.currency == 'INR' || data.currency == 'USD')
+        && data.amountMinor is int && data.amountMinor > 0
+        && data.method in ['cash', 'upi', 'bank_transfer', 'card', 'check', 'other']
+        && (!('referenceNumber' in data) || isOptionalString(data.referenceNumber, 80))
+        && (!('notes' in data) || isOptionalString(data.notes, 500))
+        && isNonEmptyString(data.paidAt, 40)
+        && isNonEmptyString(data.recordedByUid, 128)
+        && isNonEmptyString(data.createdAt, 40);
+    }
+
+    function isValidReminder(data) {
+      return data.keys().hasAll([
+          'reminderId', 'businessId', 'type', 'assignedUid', 'title',
+          'message', 'dueAt', 'channels', 'status', 'createdByUid',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'reminderId', 'businessId', 'type', 'customerId', 'jobId', 'invoiceId',
+          'assignedUid', 'title', 'message', 'dueAt', 'channels', 'status',
+          'sentAt', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyString(data.reminderId, 128)
+        && isNonEmptyString(data.businessId, 128)
+        && data.type in ['service_followup', 'amc_renewal', 'invoice_due', 'job_upcoming']
+        && isNonEmptyString(data.assignedUid, 128)
+        && isNonEmptyString(data.title, 140)
+        && isNonEmptyString(data.message, 500)
+        && isNonEmptyString(data.dueAt, 40)
+        && data.channels is list
+        && data.channels.size() >= 1
+        && data.channels.size() <= 3
+        && data.channels.size() == data.channels.toSet().size()
+        && data.channels.hasOnly(['push', 'email', 'in_app'])
+        && data.status in ['pending', 'sent', 'completed', 'dismissed']
+        && (!('customerId' in data) || isOptionalString(data.customerId, 128))
+        && (!('jobId' in data) || isOptionalString(data.jobId, 128))
+        && (!('invoiceId' in data) || isOptionalString(data.invoiceId, 128))
+        && (!('sentAt' in data) || isOptionalString(data.sentAt, 40))
+        && isNonEmptyString(data.createdByUid, 128)
+        && isNonEmptyString(data.createdAt, 40)
+        && isNonEmptyString(data.updatedAt, 40);
+    }
+
+    function isValidSupportConversation(data) {
+      return data.keys().hasAll([
+          'conversationId', 'businessId', 'userUid', 'subject', 'category',
+          'status', 'priority', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'conversationId', 'businessId', 'userUid', 'ticketNumber', 'subject',
+          'category', 'status', 'priority', 'escalatedReason',
+          'assignedAdminUid', 'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyString(data.conversationId, 128)
+        && isNonEmptyString(data.businessId, 128)
+        && isNonEmptyString(data.userUid, 128)
+        && (!('ticketNumber' in data) || isOptionalString(data.ticketNumber, 32))
+        && isNonEmptyString(data.subject, 140)
+        && data.category in ['how_to', 'billing_dispute', 'refund', 'security_incident', 'account_ownership', 'technical_issue']
+        && data.status in ['ai_active', 'escalated_open', 'in_review', 'resolved', 'closed']
+        && data.priority in ['low', 'normal', 'high', 'critical']
+        && (!('escalatedReason' in data) || isOptionalString(data.escalatedReason, 500))
+        && (!('assignedAdminUid' in data) || isOptionalString(data.assignedAdminUid, 128))
+        && isNonEmptyString(data.createdAt, 40)
+        && isNonEmptyString(data.updatedAt, 40);
+    }
+
+    function isValidSupportMessage(data) {
+      return data.keys().hasAll(['messageId', 'authorUid', 'sender', 'content', 'citations', 'createdAt'])
+        && data.keys().hasOnly(['messageId', 'authorUid', 'sender', 'content', 'citations', 'createdAt'])
+        && isNonEmptyString(data.messageId, 128)
+        && isNonEmptyString(data.authorUid, 128)
+        && data.sender in ['user', 'ai_assistant', 'support_agent']
+        && isNonEmptyString(data.content, 4000)
+        && isValidStringList5(data.citations, 200)
+        && isNonEmptyString(data.createdAt, 40);
+    }
+
+    function isValidPlatformConfig(configId, data) {
+      return (configId == 'feature_flags'
+          && data.keys().hasAll(['aiSupportEnabled', 'referralsEnabled', 'tamilBetaEnabled', 'updatedAt'])
+          && data.keys().hasOnly(['aiSupportEnabled', 'referralsEnabled', 'tamilBetaEnabled', 'maintenanceBanner', 'updatedAt'])
+          && data.aiSupportEnabled is bool
+          && data.referralsEnabled is bool
+          && data.tamilBetaEnabled is bool
+          && (!('maintenanceBanner' in data) || isOptionalString(data.maintenanceBanner, 240))
+          && isNonEmptyString(data.updatedAt, 40))
+        || (configId == 'plans'
+          && data.keys().hasAll(['free', 'pro', 'updatedAt'])
+          && data.keys().hasOnly(['free', 'pro', 'updatedAt'])
+          && data.free is map && data.free.keys().size() <= 15
+          && data.pro is map && data.pro.keys().size() <= 15
+          && isNonEmptyString(data.updatedAt, 40));
+    }
+
+    // ---- Collection Rules ----
+
+    match /users/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.emailVerified == (request.auth.token.email_verified == true)
+        && request.resource.data.platformRole == 'user'
+        && isValidUser(request.resource.data);
+      allow update: if isOwner(uid)
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.emailVerified == (request.auth.token.email_verified == true)
+        && isValidUser(request.resource.data)
+        && areImmutableFieldsUnchanged(['uid', 'email', 'platformRole', 'createdAt']);
+      allow delete: if false;
+    }
+
+    match /businesses/{businessId} {
+      allow get: if isAdmin() || isActiveMember(businessId);
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.ownerUid == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && request.resource.data.businessId == businessId
+        && request.resource.data.ownerUid == request.auth.uid
+        && isValidNewFreeBusiness(request.resource.data);
+      allow update: if isBusinessManager(businessId)
+        && resource.data.status == 'active'
+        && isValidBusinessBase(request.resource.data)
+        && (resource.data.entitlements.customBranding == true
+          || !('logoStoragePath' in request.resource.data.documentSettings)
+          || request.resource.data.documentSettings.logoStoragePath == null)
+        && areImmutableFieldsUnchanged([
+          'businessId', 'ownerUid', 'country', 'currency', 'entitlements', 'usage',
+          'referralCode', 'referredByCode', 'acquisitionSource',
+          'status', 'createdAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /memberships/{membershipId} {
+      allow get: if isAdmin()
+        || (isVerifiedUser() && (resource.data.uid == request.auth.uid || isBusinessManager(resource.data.businessId)));
+      allow list: if isAdmin()
+        || (isVerifiedUser() && (resource.data.uid == request.auth.uid || isBusinessManager(resource.data.businessId)));
+      allow create: if isVerifiedUser()
+        && isValidMembership(request.resource.data)
+        && membershipId == request.resource.data.businessId + '_' + request.auth.uid
+        && request.resource.data.membershipId == membershipId
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.role == 'business_owner'
+        && request.resource.data.status == 'active'
+        && (!('invitedByUid' in request.resource.data) || request.resource.data.invitedByUid == null)
+        && !exists(/databases/$(database)/documents/businesses/$(request.resource.data.businessId))
+        && getAfter(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)).data.ownerUid == request.auth.uid
+        && (!('technicianId' in request.resource.data)
+          || request.resource.data.technicianId == null
+          || (getAfter(/databases/$(database)/documents/technicians/$(request.resource.data.technicianId)).data.businessId == request.resource.data.businessId
+            && getAfter(/databases/$(database)/documents/technicians/$(request.resource.data.technicianId)).data.uid == request.auth.uid));
+      allow update, delete: if false;
+    }
+
+    match /customers/{customerId} {
+      allow get, list: if isAdmin() || isActiveMember(resource.data.businessId);
+      allow create: if isBusinessManager(request.resource.data.businessId)
+        && isActiveBusiness(request.resource.data.businessId)
+        && request.resource.data.customerId == customerId
+        && request.resource.data.createdByUid == request.auth.uid
+        && request.resource.data.totalJobsCount == 0
+        && request.resource.data.isArchived == false
+        && isValidCustomer(request.resource.data);
+      allow update: if isBusinessManager(resource.data.businessId)
+        && isActiveBusiness(resource.data.businessId)
+        && isValidCustomer(request.resource.data)
+        && areImmutableFieldsUnchanged(['customerId', 'businessId', 'totalJobsCount', 'createdByUid', 'createdAt']);
+      allow delete: if false;
+    }
+
+    match /technicians/{technicianId} {
+      allow get: if isAdmin()
+        || isBusinessManager(resource.data.businessId)
+        || (isBusinessTechnician(resource.data.businessId) && resource.data.get('uid', '') == request.auth.uid);
+      allow list: if isAdmin()
+        || isBusinessManager(resource.data.businessId)
+        || (isBusinessTechnician(resource.data.businessId) && resource.data.uid == request.auth.uid);
+      allow create: if isValidTechnician(request.resource.data)
+        && request.resource.data.technicianId == technicianId
+        && request.resource.data.activeJobsCount == 0
+        && request.resource.data.completedJobsCount == 0
+        && ((isBusinessManager(request.resource.data.businessId)
+            && hasTechnicianSeatAvailable(request.resource.data.businessId)
+            && (!('uid' in request.resource.data)
+              || request.resource.data.uid == null
+              || isUidActiveMember(request.resource.data.uid, request.resource.data.businessId)))
+          || (isVerifiedUser()
+            && request.resource.data.get('uid', '') == request.auth.uid
+            && request.resource.data.email == request.auth.token.email
+            && !exists(/databases/$(database)/documents/businesses/$(request.resource.data.businessId))
+            && getAfter(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)).data.ownerUid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/memberships/$(request.resource.data.businessId + '_' + request.auth.uid)).data.technicianId == technicianId));
+      allow update: if isBusinessManager(resource.data.businessId)
+        && isActiveBusiness(resource.data.businessId)
+        && isValidTechnician(request.resource.data)
+        && (!('uid' in request.resource.data)
+          || request.resource.data.uid == null
+          || isUidActiveMember(request.resource.data.uid, resource.data.businessId))
+        && areImmutableFieldsUnchanged([
+          'technicianId', 'businessId', 'activeJobsCount', 'completedJobsCount', 'createdAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /jobs/{jobId} {
+      allow get: if isAdmin()
+        || isBusinessManager(resource.data.businessId)
+        || (isBusinessTechnician(resource.data.businessId)
+          && resource.data.get('assignedTechnicianUid', '') == request.auth.uid);
+      allow list: if isAdmin()
+        || isBusinessManager(resource.data.businessId)
+        || (isBusinessTechnician(resource.data.businessId)
+          && resource.data.assignedTechnicianUid == request.auth.uid);
+      allow create: if isBusinessManager(request.resource.data.businessId)
+        && isActiveBusiness(request.resource.data.businessId)
+        && request.resource.data.jobId == jobId
+        && request.resource.data.createdByUid == request.auth.uid
+        && isValidJob(request.resource.data)
+        && customerBelongsToBusiness(request.resource.data.customerId, request.resource.data.businessId)
+        && (!('assignedTechnicianId' in request.resource.data)
+          || request.resource.data.assignedTechnicianId == null
+          || technicianBelongsToBusiness(request.resource.data.assignedTechnicianId, request.resource.data.businessId))
+        && (!('assignedTechnicianUid' in request.resource.data)
+          || request.resource.data.assignedTechnicianUid == null
+          || isUidActiveMember(request.resource.data.assignedTechnicianUid, request.resource.data.businessId))
+        && (!('quotationId' in request.resource.data)
+          || request.resource.data.quotationId == null
+          || quotationBelongsToBusiness(request.resource.data.quotationId, request.resource.data.businessId))
+        && (!('invoiceId' in request.resource.data)
+          || request.resource.data.invoiceId == null
+          || invoiceBelongsToBusiness(request.resource.data.invoiceId, request.resource.data.businessId));
+      allow update: if isActiveBusiness(resource.data.businessId)
+        && isValidJob(request.resource.data)
+        && areImmutableFieldsUnchanged(['jobId', 'businessId', 'jobNumber', 'customerId', 'createdByUid', 'createdAt'])
+        && ((isBusinessManager(resource.data.businessId)
+            && (!('assignedTechnicianId' in request.resource.data)
+              || request.resource.data.assignedTechnicianId == null
+              || technicianBelongsToBusiness(request.resource.data.assignedTechnicianId, resource.data.businessId))
+            && (!('assignedTechnicianUid' in request.resource.data)
+              || request.resource.data.assignedTechnicianUid == null
+              || isUidActiveMember(request.resource.data.assignedTechnicianUid, resource.data.businessId))
+            && (!('quotationId' in request.resource.data)
+              || request.resource.data.quotationId == null
+              || quotationBelongsToBusiness(request.resource.data.quotationId, resource.data.businessId))
+            && (!('invoiceId' in request.resource.data)
+              || request.resource.data.invoiceId == null
+              || invoiceBelongsToBusiness(request.resource.data.invoiceId, resource.data.businessId)))
+          || (isBusinessTechnician(resource.data.businessId)
+            && resource.data.get('assignedTechnicianUid', '') == request.auth.uid
+            && resource.data.status in ['scheduled', 'en_route', 'in_progress']
+            && request.resource.data.status in ['scheduled', 'en_route', 'in_progress', 'completed']
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'status', 'startedAt', 'completedAt', 'checklist',
+              'beforePhotos', 'afterPhotos', 'technicianNotes', 'updatedAt'
+            ])));
+      allow delete: if false;
+    }
+
+    match /quotations/{quotationId} {
+      allow get, list: if isAdmin() || isBusinessManager(resource.data.businessId);
+      allow create: if isBusinessManager(request.resource.data.businessId)
+        && isActiveBusiness(request.resource.data.businessId)
+        && request.resource.data.quotationId == quotationId
+        && request.resource.data.createdByUid == request.auth.uid
+        && request.resource.data.status in ['draft', 'sent']
+        && (!('convertedInvoiceId' in request.resource.data) || request.resource.data.convertedInvoiceId == null)
+        && isValidQuotation(request.resource.data)
+        && customerBelongsToBusiness(request.resource.data.customerId, request.resource.data.businessId)
+        && (!('jobId' in request.resource.data)
+          || request.resource.data.jobId == null
+          || jobBelongsToBusiness(request.resource.data.jobId, request.resource.data.businessId));
+      allow update: if isBusinessManager(resource.data.businessId)
+        && isActiveBusiness(resource.data.businessId)
+        && isValidQuotation(request.resource.data)
+        && areImmutableFieldsUnchanged([
+          'quotationId', 'businessId', 'quotationNumber', 'customerId',
+          'jobId', 'currency', 'createdByUid', 'createdAt'
+        ])
+        && (!('convertedInvoiceId' in request.resource.data)
+          || request.resource.data.convertedInvoiceId == null
+          || invoiceBelongsToBusiness(request.resource.data.convertedInvoiceId, resource.data.businessId));
+      allow delete: if false;
+    }
+
+    match /invoices/{invoiceId} {
+      allow get, list: if isAdmin() || isBusinessManager(resource.data.businessId);
+      allow create: if isBusinessManager(request.resource.data.businessId)
+        && isActiveBusiness(request.resource.data.businessId)
+        && request.resource.data.invoiceId == invoiceId
+        && request.resource.data.createdByUid == request.auth.uid
+        && isValidInvoice(request.resource.data)
+        && customerBelongsToBusiness(request.resource.data.customerId, request.resource.data.businessId)
+        && (!('jobId' in request.resource.data)
+          || request.resource.data.jobId == null
+          || jobBelongsToBusiness(request.resource.data.jobId, request.resource.data.businessId))
+        && (!('quotationId' in request.resource.data)
+          || request.resource.data.quotationId == null
+          || quotationBelongsToBusiness(request.resource.data.quotationId, request.resource.data.businessId));
+      allow update: if isBusinessManager(resource.data.businessId)
+        && isActiveBusiness(resource.data.businessId)
+        && isValidInvoice(request.resource.data)
+        && areImmutableFieldsUnchanged([
+          'invoiceId', 'businessId', 'invoiceNumber', 'customerId',
+          'jobId', 'quotationId', 'currency', 'createdByUid', 'createdAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /payments/{paymentId} {
+      allow get, list: if isAdmin() || isBusinessManager(resource.data.businessId);
+      allow create: if isBusinessManager(request.resource.data.businessId)
+        && isActiveBusiness(request.resource.data.businessId)
+        && request.resource.data.paymentId == paymentId
+        && request.resource.data.recordedByUid == request.auth.uid
+        && isValidPayment(request.resource.data)
+        && invoiceMatchesBusinessAndCustomer(
+          request.resource.data.invoiceId,
+          request.resource.data.businessId,
+          request.resource.data.customerId
+        );
+      allow update, delete: if false;
+    }
+
+    match /reminders/{reminderId} {
+      allow get, list: if isAdmin()
+        || isBusinessManager(resource.data.businessId)
+        || (isBusinessTechnician(resource.data.businessId) && resource.data.assignedUid == request.auth.uid);
+      allow create: if isBusinessManager(request.resource.data.businessId)
+        && isActiveBusiness(request.resource.data.businessId)
+        && request.resource.data.reminderId == reminderId
+        && request.resource.data.createdByUid == request.auth.uid
+        && isValidReminder(request.resource.data)
+        && isUidActiveMember(request.resource.data.assignedUid, request.resource.data.businessId)
+        && (!('customerId' in request.resource.data)
+          || request.resource.data.customerId == null
+          || customerBelongsToBusiness(request.resource.data.customerId, request.resource.data.businessId))
+        && (!('jobId' in request.resource.data)
+          || request.resource.data.jobId == null
+          || jobBelongsToBusiness(request.resource.data.jobId, request.resource.data.businessId))
+        && (!('invoiceId' in request.resource.data)
+          || request.resource.data.invoiceId == null
+          || invoiceBelongsToBusiness(request.resource.data.invoiceId, request.resource.data.businessId));
+      allow update: if isActiveBusiness(resource.data.businessId)
+        && isValidReminder(request.resource.data)
+        && areImmutableFieldsUnchanged(['reminderId', 'businessId', 'customerId', 'jobId', 'invoiceId', 'createdByUid', 'createdAt'])
+        && ((isBusinessManager(resource.data.businessId)
+            && isUidActiveMember(request.resource.data.assignedUid, resource.data.businessId))
+          || (isBusinessTechnician(resource.data.businessId)
+            && resource.data.assignedUid == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])));
+      allow delete: if isBusinessManager(resource.data.businessId) && isActiveBusiness(resource.data.businessId);
+    }
+
+    match /subscriptions/{businessId} {
+      allow get: if isAdmin() || isBusinessManager(businessId);
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    match /subscription_events/{eventId} {
+      allow get, list: if isAdmin() || isBusinessOwner(resource.data.businessId);
+      allow create, update, delete: if false;
+    }
+
+    match /notifications/{notificationId} {
+      allow get, list: if isVerifiedUser()
+        && isActiveMember(resource.data.businessId)
+        && resource.data.recipientUid == request.auth.uid;
+      allow update: if isVerifiedUser()
+        && isActiveMember(resource.data.businessId)
+        && resource.data.recipientUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead', 'readAt'])
+        && request.resource.data.isRead is bool
+        && (!('readAt' in request.resource.data) || isOptionalString(request.resource.data.readAt, 40));
+      allow create, delete: if false;
+    }
+
+    match /support_conversations/{conversationId} {
+      allow get, list: if isAdmin()
+        || (isActiveMember(resource.data.businessId)
+          && (resource.data.userUid == request.auth.uid || isBusinessManager(resource.data.businessId)));
+      allow create: if isActiveMember(request.resource.data.businessId)
+        && isActiveBusiness(request.resource.data.businessId)
+        && request.resource.data.conversationId == conversationId
+        && request.resource.data.userUid == request.auth.uid
+        && request.resource.data.status == 'ai_active'
+        && request.resource.data.priority in ['low', 'normal']
+        && (!('ticketNumber' in request.resource.data) || request.resource.data.ticketNumber == null)
+        && (!('escalatedReason' in request.resource.data) || request.resource.data.escalatedReason == null)
+        && (!('assignedAdminUid' in request.resource.data) || request.resource.data.assignedAdminUid == null)
+        && isValidSupportConversation(request.resource.data);
+      allow update: if isAdmin()
+        && isValidSupportConversation(request.resource.data)
+        && areImmutableFieldsUnchanged(['conversationId', 'businessId', 'userUid', 'createdAt']);
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow get, list: if isAdmin()
+          || (exists(/databases/$(database)/documents/support_conversations/$(conversationId))
+            && isActiveMember(get(/databases/$(database)/documents/support_conversations/$(conversationId)).data.businessId)
+            && (get(/databases/$(database)/documents/support_conversations/$(conversationId)).data.userUid == request.auth.uid
+              || isBusinessManager(get(/databases/$(database)/documents/support_conversations/$(conversationId)).data.businessId)));
+        allow create: if exists(/databases/$(database)/documents/support_conversations/$(conversationId))
+          && isValidSupportMessage(request.resource.data)
+          && request.resource.data.messageId == messageId
+          && get(/databases/$(database)/documents/support_conversations/$(conversationId)).data.status in ['ai_active', 'escalated_open', 'in_review']
+          && ((isAdmin() && request.resource.data.sender == 'support_agent' && request.resource.data.authorUid == request.auth.uid)
+            || (isActiveMember(get(/databases/$(database)/documents/support_conversations/$(conversationId)).data.businessId)
+              && isActiveBusiness(get(/databases/$(database)/documents/support_conversations/$(conversationId)).data.businessId)
+              && get(/databases/$(database)/documents/support_conversations/$(conversationId)).data.userUid == request.auth.uid
+              && request.resource.data.sender == 'user'
+              && request.resource.data.authorUid == request.auth.uid
+              && request.resource.data.citations.size() == 0));
+        allow update, delete: if false;
+      }
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isAdmin()
+        || isBusinessOwner(resource.data.get('businessId', ''));
+      allow list: if isAdmin()
+        || (resource.data.businessId is string && isBusinessOwner(resource.data.businessId));
+      allow create, update, delete: if false;
+    }
+
+    match /platform_config/{configId} {
+      allow get: if isAuthenticated() && (configId == 'plans' || configId == 'feature_flags' || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidPlatformConfig(configId, request.resource.data);
+      allow delete: if false;
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

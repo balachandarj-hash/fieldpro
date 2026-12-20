@@ -1,0 +1,65 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isVerifiedUser() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidImageUpload() {
+      return request.resource != null
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+    }
+
+    function isActiveBusinessMember(businessId) {
+      return isVerifiedUser()
+        && firestore.exists(/databases/fieldpro-db/documents/memberships/$(businessId + '_' + request.auth.uid))
+        && firestore.get(/databases/fieldpro-db/documents/memberships/$(businessId + '_' + request.auth.uid)).data.status == 'active';
+    }
+
+    function isBusinessManager(businessId) {
+      return isActiveBusinessMember(businessId)
+        && (firestore.get(/databases/fieldpro-db/documents/memberships/$(businessId + '_' + request.auth.uid)).data.role == 'business_owner'
+          || firestore.get(/databases/fieldpro-db/documents/memberships/$(businessId + '_' + request.auth.uid)).data.role == 'business_admin');
+    }
+
+    function isAssignedToJob(businessId, jobId) {
+      return isActiveBusinessMember(businessId)
+        && firestore.exists(/databases/fieldpro-db/documents/jobs/$(jobId))
+        && firestore.get(/databases/fieldpro-db/documents/jobs/$(jobId)).data.businessId == businessId
+        && firestore.get(/databases/fieldpro-db/documents/jobs/$(jobId)).data.assignedTechnicianUid == request.auth.uid;
+    }
+
+    // Business branding logo (managers write, tenant members read)
+    match /businesses/{businessId}/branding/{fileName} {
+      allow read: if isActiveBusinessMember(businessId);
+      allow write: if isBusinessManager(businessId) && isValidImageUpload();
+    }
+
+    // Service job before/after photos (managers or assigned technician)
+    match /businesses/{businessId}/jobs/{jobId}/{phase}/{fileName} {
+      allow read: if (phase == 'before' || phase == 'after')
+        && (isBusinessManager(businessId) || isAssignedToJob(businessId, jobId));
+      allow write: if (phase == 'before' || phase == 'after')
+        && (isBusinessManager(businessId) || isAssignedToJob(businessId, jobId))
+        && isValidImageUpload();
+    }
+
+    // Generated PDF quotations & invoices (server-written only, managers read)
+    match /businesses/{businessId}/quotations/{fileName} {
+      allow read: if isBusinessManager(businessId);
+      allow write: if false;
+    }
+
+    match /businesses/{businessId}/invoices/{fileName} {
+      allow read: if isBusinessManager(businessId);
+      allow write: if false;
+    }
+
+    // Default deny everything else
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

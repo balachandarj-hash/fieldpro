@@ -2,18 +2,37 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { BrandLogo } from '@/components/BrandLogo';
+import { useAuth } from '@/lib/auth';
 
 export default function LoginPage() {
+  const router = useRouter();
+  const { signInWithGoogle, signInWithEmail, authError, standaloneFallbackUrl, clearAuthError } =
+    useAuth();
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [message, setMessage] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleGoogle = async () => {
+    setSubmitting(true);
+    const signedIn = await signInWithGoogle();
+    setSubmitting(false);
+    if (signedIn) {
+      router.push('/dashboard');
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setMessage(
-      'Phase 2 Foundation UI: Firebase Auth sign-in is wired in Phase 3. You can inspect the Workspace Shell via Open App.',
-    );
+    clearAuthError();
+    setSubmitting(true);
+    const signedIn = await signInWithEmail(email, password);
+    setSubmitting(false);
+    if (signedIn) {
+      router.push('/dashboard');
+    }
   };
 
   return (
@@ -32,11 +51,26 @@ export default function LoginPage() {
           <button
             type="button"
             id="login-google-btn"
-            onClick={() => setMessage('Google Sign-In connects to Firebase Auth in Phase 3.')}
-            className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+            disabled={submitting}
+            onClick={handleGoogle}
+            className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
           >
             Sign in with Google
           </button>
+
+          {standaloneFallbackUrl && (
+            <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              Popup sign-in may be blocked in embedded previews.{' '}
+              <a
+                href={standaloneFallbackUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold underline"
+              >
+                Open in Browser to Sign In
+              </a>
+            </div>
+          )}
 
           <div className="my-5 flex items-center gap-3">
             <div className="h-px flex-1 bg-slate-200" />
@@ -83,24 +117,22 @@ export default function LoginPage() {
               />
             </div>
 
-            {message && (
+            {authError && (
               <div
-                role="status"
-                className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900"
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800"
               >
-                {message}{' '}
-                <Link href="/dashboard" className="font-semibold underline">
-                  Open Dashboard Shell →
-                </Link>
+                {authError}
               </div>
             )}
 
             <button
               type="submit"
               id="login-submit-btn"
-              className="w-full rounded-xl bg-blue-700 py-3 text-sm font-semibold text-white hover:bg-blue-800"
+              disabled={submitting}
+              className="w-full rounded-xl bg-blue-700 py-3 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
             >
-              Sign in
+              {submitting ? 'Signing in...' : 'Sign in'}
             </button>
           </form>
 

@@ -1,0 +1,51 @@
+name: CI — Security Rules & Functions
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "firestore.rules"
+      - "backend/**"
+      - ".github/workflows/ci-security-rules.yml"
+  push:
+    branches: [main]
+    paths:
+      - "firestore.rules"
+      - "backend/**"
+
+jobs:
+  backend-and-rules:
+    name: Functions Tests & Security Rules Verification
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.21.0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Java 21 (for Firebase Emulator)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared packages & functions
+        run: pnpm build:packages && pnpm functions:build
+
+      - name: Run Cloud Functions unit tests
+        run: pnpm functions:test
+
+      - name: Verify firestore.rules parity with backend/firestore
+        run: diff -u firestore.rules backend/firestore/firestore.rules

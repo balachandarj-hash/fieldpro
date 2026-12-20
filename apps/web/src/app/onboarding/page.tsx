@@ -2,10 +2,13 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import type { BusinessCategory, CountryCode } from '@fieldpro/shared-models';
 import { defaultCurrencyForCountry, defaultTaxProfileForCountry } from '@fieldpro/business-rules';
 import { onboardingPayloadSchema } from '@fieldpro/validation';
 import { BrandLogo } from '@/components/BrandLogo';
+import { useAuth } from '@/lib/auth';
+import { completeWorkspaceOnboarding } from '@/lib/onboarding';
 
 const DEFAULT_SERVICES = [
   'AC Repair',
@@ -17,6 +20,9 @@ const DEFAULT_SERVICES = [
 ];
 
 export default function OnboardingPage() {
+  const router = useRouter();
+  const { user, signInWithGoogle, resendVerificationEmail, standaloneFallbackUrl } = useAuth();
+
   const [step, setStep] = useState(1);
   const [businessName, setBusinessName] = useState('');
   const [category, setCategory] = useState<BusinessCategory>('hvac');
@@ -35,7 +41,7 @@ export default function OnboardingPage() {
   const [quotationPrefix, setQuotationPrefix] = useState('QT');
   const [invoicePrefix, setInvoicePrefix] = useState('INV');
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [validatedSuccess, setValidatedSuccess] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   const currency = defaultCurrencyForCountry(country);
   const taxProfile = defaultTaxProfileForCountry(country);
@@ -46,16 +52,17 @@ export default function OnboardingPage() {
     );
   };
 
-  const handleComplete = (e: React.FormEvent) => {
+  const handleComplete = async (e: React.FormEvent) => {
     e.preventDefault();
     setValidationError(null);
-    const result = onboardingPayloadSchema.safeParse({
+
+    const parsed = onboardingPayloadSchema.safeParse({
       businessName,
       category,
       country,
       currency,
       timezone: country === 'IN' ? 'Asia/Kolkata' : 'America/New_York',
-      businessEmail,
+      businessEmail: businessEmail || user?.email || '',
       contactNumber,
       address: {
         line1,
@@ -70,11 +77,37 @@ export default function OnboardingPage() {
       invoicePrefix,
     });
 
-    if (!result.success) {
-      setValidationError(result.error.issues[0]?.message ?? 'Please review all required fields.');
+    if (!parsed.success) {
+      setValidationError(parsed.error.issues[0]?.message ?? 'Please review all required fields.');
       return;
     }
-    setValidatedSuccess(true);
+
+    setSubmitting(true);
+    try {
+      let currentUser = user;
+      if (!currentUser) {
+        currentUser = await signInWithGoogle();
+      }
+      if (!currentUser) {
+        setValidationError('Please sign in with Google or Email to provision your workspace.');
+        return;
+      }
+      if (!currentUser.emailVerified) {
+        setValidationError(
+          'Please verify your email address first, refresh this page, and launch your workspace.',
+        );
+        return;
+      }
+
+      await completeWorkspaceOnboarding(currentUser, parsed.data);
+      router.push('/dashboard');
+    } catch (err) {
+      setValidationError(
+        err instanceof Error ? err.message : 'Unable to provision business workspace.',
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -93,6 +126,46 @@ export default function OnboardingPage() {
             style={{ width: `${(step / 4) * 100}%` }}
           />
         </div>
+
+        {!user && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-900">
+            <span>Sign in to save your multi-tenant business workspace to Firestore.</span>
+            <button
+              type="button"
+              onClick={() => void signInWithGoogle()}
+              className="rounded-lg bg-blue-700 px-3 py-1.5 font-semibold text-white hover:bg-blue-800"
+            >
+              Sign in with Google
+            </button>
+          </div>
+        )}
+
+        {user && !user.emailVerified && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+            <span>Verify your email ({user.email}) before provisioning your business.</span>
+            <button
+              type="button"
+              onClick={() => void resendVerificationEmail()}
+              className="rounded-lg border border-amber-400 bg-white px-3 py-1.5 font-semibold text-amber-900"
+            >
+              Resend Email
+            </button>
+          </div>
+        )}
+
+        {standaloneFallbackUrl && (
+          <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+            Embedded preview blocked popup sign-in.{' '}
+            <a
+              href={standaloneFallbackUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold underline"
+            >
+              Open in Browser to Sign In
+            </a>
+          </div>
+        )}
 
         <form
           onSubmit={handleComplete}
@@ -166,7 +239,7 @@ export default function OnboardingPage() {
                     required
                     value={businessEmail}
                     onChange={(e) => setBusinessEmail(e.target.value)}
-                    placeholder="billing@coolair.in"
+                    placeholder={user?.email ?? 'billing@coolair.in'}
                     className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
                   />
                 </div>
@@ -311,19 +384,6 @@ export default function OnboardingPage() {
             </div>
           )}
 
-          {validatedSuccess && (
-            <div
-              role="status"
-              className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900"
-            >
-              Onboarding payload passed <code>@fieldpro/validation</code>! Server-side workspace
-              provisioning via Cloud Function connects in Phase 3.{' '}
-              <Link href="/dashboard" className="font-semibold underline">
-                Open Workspace →
-              </Link>
-            </div>
-          )}
-
           <div className="mt-8 flex items-center justify-between border-t border-slate-100 pt-5">
             <button
               type="button"
@@ -345,9 +405,10 @@ export default function OnboardingPage() {
               <button
                 type="submit"
                 id="onboarding-complete-btn"
-                className="rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"
+                disabled={submitting}
+                className="rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
               >
-                Launch Workspace
+                {submitting ? 'Provisioning Workspace...' : 'Launch Workspace'}
               </button>
             )}
           </div>

@@ -1,11 +1,19 @@
+'use client';
+
 import React from 'react';
 import Link from 'next/link';
 import { DEFAULT_PLAN_CONFIG } from '@fieldpro/shared-models';
 import { evaluateQuota } from '@fieldpro/business-rules';
+import { useAuth } from '@/lib/auth';
 
 export default function DashboardPage() {
-  const freeEntitlements = { ...DEFAULT_PLAN_CONFIG.free.entitlements, status: 'active' as const };
-  const sampleZeroUsage = {
+  const { user, activeBusiness, membership, loading, signInWithGoogle } = useAuth();
+
+  const entitlements = activeBusiness?.entitlements ?? {
+    ...DEFAULT_PLAN_CONFIG.free.entitlements,
+    status: 'active' as const,
+  };
+  const usage = activeBusiness?.usage ?? {
     periodKey: '2026-12',
     totalCustomers: 0,
     monthlyJobs: 0,
@@ -15,15 +23,15 @@ export default function DashboardPage() {
   };
 
   const quotaCards = [
-    { label: 'Customers', check: evaluateQuota('customers', freeEntitlements, sampleZeroUsage) },
-    { label: 'Monthly Jobs', check: evaluateQuota('monthly_jobs', freeEntitlements, sampleZeroUsage) },
+    { label: 'Customers', check: evaluateQuota('customers', entitlements, usage) },
+    { label: 'Monthly Jobs', check: evaluateQuota('monthly_jobs', entitlements, usage) },
     {
       label: 'Monthly Quotations',
-      check: evaluateQuota('monthly_quotations', freeEntitlements, sampleZeroUsage),
+      check: evaluateQuota('monthly_quotations', entitlements, usage),
     },
     {
       label: 'Monthly Invoices',
-      check: evaluateQuota('monthly_invoices', freeEntitlements, sampleZeroUsage),
+      check: evaluateQuota('monthly_invoices', entitlements, usage),
     },
   ];
 
@@ -31,20 +39,47 @@ export default function DashboardPage() {
     <div className="mx-auto max-w-6xl space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Dashboard</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            {activeBusiness ? activeBusiness.name : 'Dashboard'}
+          </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Real-time overview of today&apos;s HVAC jobs, pending quotes, invoices, and plan usage.
+            {activeBusiness
+              ? `${activeBusiness.country} (${activeBusiness.currency}) • ${activeBusiness.taxSettings.taxLabel} (${activeBusiness.taxSettings.defaultTaxRateBps / 100}%) • Role: ${membership?.role ?? 'member'}`
+              : 'Real-time overview of today’s HVAC jobs, pending quotes, invoices, and plan usage.'}
           </p>
         </div>
-        <Link
-          href="/onboarding"
-          className="inline-flex items-center justify-center rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"
-        >
-          Run Setup Wizard
-        </Link>
+        {!user ? (
+          <button
+            type="button"
+            onClick={() => void signInWithGoogle()}
+            className="inline-flex items-center justify-center rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"
+          >
+            Sign in with Google
+          </button>
+        ) : !activeBusiness ? (
+          <Link
+            href="/onboarding"
+            className="inline-flex items-center justify-center rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"
+          >
+            Complete Business Onboarding
+          </Link>
+        ) : (
+          <Link
+            href="/jobs"
+            className="inline-flex items-center justify-center rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"
+          >
+            + Schedule Service Job
+          </Link>
+        )}
       </div>
 
-      {/* Live Quota Rule Cards (powered by @fieldpro/business-rules) */}
+      {loading && (
+        <div className="rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-500">
+          Syncing live workspace from Cloud Firestore (<code>fieldpro-db</code>)...
+        </div>
+      )}
+
+      {/* Live Quota Rule Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {quotaCards.map(({ label, check }) => (
           <div key={label} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
@@ -54,9 +89,14 @@ export default function DashboardPage() {
               <span className="text-sm font-medium text-slate-400">/ {check.limit}</span>
             </p>
             <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-              <div className="h-full bg-blue-700" style={{ width: `${check.usagePercent}%` }} />
+              <div
+                className={`h-full ${check.isNearLimit ? 'bg-amber-600' : 'bg-blue-700'}`}
+                style={{ width: `${check.usagePercent}%` }}
+              />
             </div>
-            <p className="mt-2 text-xs text-slate-500">Free plan server quota rule active</p>
+            <p className="mt-2 text-xs text-slate-500">
+              {entitlements.planId === 'pro' ? 'Pro entitlement active' : 'Free plan server quota'}
+            </p>
           </div>
         ))}
       </div>
@@ -65,8 +105,9 @@ export default function DashboardPage() {
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-2">
           <h2 className="text-base font-bold text-slate-900">Today&apos;s Service Schedule</h2>
           <p className="mt-2 text-sm text-slate-600">
-            Connect Firebase Auth &amp; Firestore in Phase 3 and Service Jobs in Phase 4 to view
-            live jobs synced with your technicians&apos; Android devices.
+            {activeBusiness
+              ? `Connected to multi-tenant workspace ${activeBusiness.businessId}. Phase 4 wires live Customers, Jobs, Quotations, and Invoices CRUD.`
+              : 'Sign in and finish the 5-minute Business Onboarding Wizard to activate your live multi-tenant Firestore workspace.'}
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
             <Link
@@ -100,16 +141,28 @@ export default function DashboardPage() {
           <h2 className="text-base font-bold text-slate-900">Interactive Setup Checklist</h2>
           <ul className="mt-4 space-y-3 text-sm text-slate-700">
             <li className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-blue-700" /> Complete business profile
+              <span
+                className={`h-2 w-2 rounded-full ${user ? 'bg-emerald-600' : 'bg-slate-300'}`}
+              />
+              Sign in with Google or Email
             </li>
             <li className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-slate-300" /> Add your first HVAC customer
+              <span
+                className={`h-2 w-2 rounded-full ${activeBusiness ? 'bg-emerald-600' : 'bg-blue-700'}`}
+              />
+              Complete business onboarding
             </li>
             <li className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-slate-300" /> Schedule a service job
+              <span
+                className={`h-2 w-2 rounded-full ${usage.totalCustomers > 0 ? 'bg-emerald-600' : 'bg-slate-300'}`}
+              />
+              Add your first HVAC customer
             </li>
             <li className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-slate-300" /> Send your first PDF quotation
+              <span
+                className={`h-2 w-2 rounded-full ${usage.monthlyQuotations > 0 ? 'bg-emerald-600' : 'bg-slate-300'}`}
+              />
+              Send your first PDF quotation
             </li>
           </ul>
         </div>

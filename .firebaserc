@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "omega-hydra-m3x0l",
+    "production": "omega-hydra-m3x0l"
+  }
+}

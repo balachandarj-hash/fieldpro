@@ -3,14 +3,25 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { BrandLogo } from '@/components/BrandLogo';
+import { useAuth } from '@/lib/auth';
 
 export default function ForgotPasswordPage() {
+  const { sendPasswordReset, authError } = useAuth();
   const [email, setEmail] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitted(true);
+    setSubmitting(true);
+    try {
+      await sendPasswordReset(email);
+      setSubmitted(true);
+    } catch {
+      setSubmitted(false);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -40,21 +51,29 @@ export default function ForgotPasswordPage() {
                 className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
               />
             </div>
+            {authError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800"
+              >
+                {authError}
+              </div>
+            )}
             {submitted && (
               <div
                 role="status"
                 className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900"
               >
-                Password reset workflow validated (Firebase Auth email dispatch activates in Phase
-                3).
+                If an account exists for {email}, a Firebase password reset link has been sent.
               </div>
             )}
             <button
               type="submit"
               id="reset-submit-btn"
-              className="w-full rounded-xl bg-blue-700 py-3 text-sm font-semibold text-white hover:bg-blue-800"
+              disabled={submitting}
+              className="w-full rounded-xl bg-blue-700 py-3 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
             >
-              Send Reset Link
+              {submitting ? 'Sending...' : 'Send Reset Link'}
             </button>
           </form>
           <p className="mt-6 text-center text-xs text-slate-600">

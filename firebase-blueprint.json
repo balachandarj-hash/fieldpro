@@ -1,0 +1,257 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Global FieldPro user identity profile (1:1 with Firebase Auth UID).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 320 },
+        "emailVerified": { "type": "boolean" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "photoUrl": { "type": "string", "maxLength": 2048 },
+        "preferredLocale": { "type": "string", "enum": ["en-IN", "en-US", "ta-IN"] },
+        "defaultBusinessId": { "type": "string", "maxLength": 128 },
+        "platformRole": { "type": "string", "enum": ["user", "super_admin"] },
+        "onboardingCompleted": { "type": "boolean" }
+      },
+      "required": ["uid", "email", "displayName", "preferredLocale", "platformRole", "onboardingCompleted"]
+    },
+    "Business": {
+      "title": "Business",
+      "description": "Multi-tenant HVAC/field service business workspace.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "enum": ["hvac", "ac_repair", "hvac_install", "solar", "electrical", "plumbing", "general_maintenance"] },
+        "country": { "type": "string", "enum": ["IN", "US"] },
+        "currency": { "type": "string", "enum": ["INR", "USD"] },
+        "timezone": { "type": "string", "maxLength": 64 },
+        "email": { "type": "string", "maxLength": 320 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["active", "suspended", "pending_deletion"] }
+      },
+      "required": ["businessId", "name", "category", "country", "currency", "timezone", "email", "phone", "ownerUid", "status"]
+    },
+    "Membership": {
+      "title": "Membership",
+      "description": "Authoritative tenant RBAC membership (ID: {businessId}_{uid}).",
+      "type": "object",
+      "properties": {
+        "membershipId": { "type": "string", "maxLength": 260 },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 320 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["business_owner", "business_admin", "technician"] },
+        "status": { "type": "string", "enum": ["active", "invited", "revoked"] }
+      },
+      "required": ["membershipId", "businessId", "uid", "email", "displayName", "role", "status"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "End-customer record isolated by businessId.",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string", "maxLength": 128 },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "customerType": { "type": "string", "enum": ["residential", "commercial"] },
+        "isArchived": { "type": "boolean" },
+        "createdByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["customerId", "businessId", "name", "phone", "customerType", "isArchived", "createdByUid"]
+    },
+    "Technician": {
+      "title": "Technician",
+      "description": "Field technician profile scoped to businessId.",
+      "type": "object",
+      "properties": {
+        "technicianId": { "type": "string", "maxLength": 128 },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "email": { "type": "string", "maxLength": 320 },
+        "availabilityStatus": { "type": "string", "enum": ["available", "on_job", "off_duty"] },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["technicianId", "businessId", "name", "phone", "email", "availabilityStatus", "isActive"]
+    },
+    "ServiceJob": {
+      "title": "ServiceJob",
+      "description": "Service job/work order isolated by businessId and scoped to assignedTechnicianUid for technicians.",
+      "type": "object",
+      "properties": {
+        "jobId": { "type": "string", "maxLength": 128 },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "jobNumber": { "type": "string", "maxLength": 40 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 140 },
+        "status": { "type": "string", "enum": ["scheduled", "en_route", "in_progress", "completed", "canceled"] },
+        "priority": { "type": "string", "enum": ["low", "normal", "high", "urgent"] },
+        "createdByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["jobId", "businessId", "jobNumber", "customerId", "title", "status", "priority", "createdByUid"]
+    },
+    "Quotation": {
+      "title": "Quotation",
+      "description": "Customer quotation isolated by businessId.",
+      "type": "object",
+      "properties": {
+        "quotationId": { "type": "string", "maxLength": 128 },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "quotationNumber": { "type": "string", "maxLength": 40 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "currency": { "type": "string", "enum": ["INR", "USD"] },
+        "grandTotalMinor": { "type": "integer" },
+        "status": { "type": "string", "enum": ["draft", "sent", "approved", "rejected", "expired", "converted"] },
+        "createdByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["quotationId", "businessId", "quotationNumber", "customerId", "currency", "grandTotalMinor", "status", "createdByUid"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Customer invoice isolated by businessId.",
+      "type": "object",
+      "properties": {
+        "invoiceId": { "type": "string", "maxLength": 128 },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "invoiceNumber": { "type": "string", "maxLength": 40 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "currency": { "type": "string", "enum": ["INR", "USD"] },
+        "grandTotalMinor": { "type": "integer" },
+        "amountPaidMinor": { "type": "integer" },
+        "amountDueMinor": { "type": "integer" },
+        "status": { "type": "string", "enum": ["draft", "sent", "partially_paid", "paid", "overdue", "void"] },
+        "createdByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["invoiceId", "businessId", "invoiceNumber", "customerId", "currency", "grandTotalMinor", "amountPaidMinor", "amountDueMinor", "status", "createdByUid"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Customer invoice payment record isolated by businessId.",
+      "type": "object",
+      "properties": {
+        "paymentId": { "type": "string", "maxLength": 128 },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "invoiceId": { "type": "string", "maxLength": 128 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "currency": { "type": "string", "enum": ["INR", "USD"] },
+        "amountMinor": { "type": "integer" },
+        "method": { "type": "string", "enum": ["cash", "upi", "bank_transfer", "card", "check", "other"] },
+        "recordedByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["paymentId", "businessId", "invoiceId", "customerId", "currency", "amountMinor", "method", "recordedByUid"]
+    },
+    "Reminder": {
+      "title": "Reminder",
+      "description": "Follow-up and AMC renewal reminder isolated by businessId.",
+      "type": "object",
+      "properties": {
+        "reminderId": { "type": "string", "maxLength": 128 },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["service_followup", "amc_renewal", "invoice_due", "job_upcoming"] },
+        "assignedUid": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 140 },
+        "status": { "type": "string", "enum": ["pending", "sent", "completed", "dismissed"] },
+        "createdByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["reminderId", "businessId", "type", "assignedUid", "title", "status", "createdByUid"]
+    },
+    "Subscription": {
+      "title": "Subscription",
+      "description": "Server-controlled SaaS subscription record (ID: {businessId}).",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128 },
+        "planId": { "type": "string", "enum": ["free", "pro"] },
+        "provider": { "type": "string", "enum": ["none", "razorpay", "stripe", "google_play"] },
+        "status": { "type": "string", "enum": ["active", "trialing", "past_due", "grace_period", "canceled", "expired"] }
+      },
+      "required": ["businessId", "planId", "provider", "status"]
+    },
+    "SubscriptionEvent": {
+      "title": "SubscriptionEvent",
+      "description": "Server-only immutable webhook and billing ledger.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "maxLength": 200 },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "provider": { "type": "string", "enum": ["razorpay", "stripe", "google_play", "system"] },
+        "eventType": { "type": "string", "maxLength": 100 }
+      },
+      "required": ["eventId", "businessId", "provider", "eventType"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Per-user notification scoped to businessId and recipientUid.",
+      "type": "object",
+      "properties": {
+        "notificationId": { "type": "string", "maxLength": 128 },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "recipientUid": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 140 },
+        "isRead": { "type": "boolean" }
+      },
+      "required": ["notificationId", "businessId", "recipientUid", "title", "isRead"]
+    },
+    "SupportConversation": {
+      "title": "SupportConversation",
+      "description": "AI support chat and escalated ticket metadata scoped by businessId and userUid.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string", "maxLength": 128 },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "userUid": { "type": "string", "maxLength": 128 },
+        "subject": { "type": "string", "maxLength": 140 },
+        "status": { "type": "string", "enum": ["ai_active", "escalated_open", "in_review", "resolved", "closed"] }
+      },
+      "required": ["conversationId", "businessId", "userUid", "subject", "status"]
+    },
+    "SupportMessage": {
+      "title": "SupportMessage",
+      "description": "Append-only message inside support_conversations/{conversationId}/messages/{messageId}.",
+      "type": "object",
+      "properties": {
+        "messageId": { "type": "string", "maxLength": 128 },
+        "authorUid": { "type": "string", "maxLength": 128 },
+        "sender": { "type": "string", "enum": ["user", "ai_assistant", "support_agent"] },
+        "content": { "type": "string", "maxLength": 4000 }
+      },
+      "required": ["messageId", "authorUid", "sender", "content"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Server-only append-only security and billing audit log.",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string", "maxLength": 128 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "maxLength": 100 }
+      },
+      "required": ["logId", "actorUid", "action"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": { "schema": "UserProfile", "description": "User profile owned by {uid}" },
+    "/businesses/{businessId}": { "schema": "Business", "description": "Tenant root workspace" },
+    "/memberships/{membershipId}": { "schema": "Membership", "description": "Tenant RBAC link ({businessId}_{uid})" },
+    "/customers/{customerId}": { "schema": "Customer", "description": "Tenant-isolated customers" },
+    "/technicians/{technicianId}": { "schema": "Technician", "description": "Tenant-isolated technicians" },
+    "/jobs/{jobId}": { "schema": "ServiceJob", "description": "Tenant-isolated service jobs" },
+    "/quotations/{quotationId}": { "schema": "Quotation", "description": "Tenant-isolated quotations" },
+    "/invoices/{invoiceId}": { "schema": "Invoice", "description": "Tenant-isolated invoices" },
+    "/payments/{paymentId}": { "schema": "Payment", "description": "Tenant-isolated customer payments" },
+    "/reminders/{reminderId}": { "schema": "Reminder", "description": "Tenant-isolated reminders" },
+    "/subscriptions/{businessId}": { "schema": "Subscription", "description": "Server-controlled SaaS subscriptions" },
+    "/subscription_events/{eventId}": { "schema": "SubscriptionEvent", "description": "Server-only billing webhook ledger" },
+    "/notifications/{notificationId}": { "schema": "Notification", "description": "User notifications" },
+    "/support_conversations/{conversationId}": { "schema": "SupportConversation", "description": "AI & escalated support thread metadata" },
+    "/support_conversations/{conversationId}/messages/{messageId}": { "schema": "SupportMessage", "description": "Append-only support thread messages" },
+    "/audit_logs/{logId}": { "schema": "AuditLog", "description": "Server-only append-only audit logs" }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "@fieldpro/functions",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fieldpro/business-rules": "workspace:*",
+    "@fieldpro/shared-models": "workspace:*",
+    "@fieldpro/validation": "workspace:*",
+    "firebase-admin": "^13.2.0",
+    "firebase-functions": "^6.3.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10"
+  }
+}
