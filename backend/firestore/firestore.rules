@@ -174,36 +174,39 @@ service cloud.firestore {
 
     // ---- Bounded Element-Wise List Validators (Anti-DoS) ----
     function isValidStringList5(arr, maxLen) {
-      return arr is list
-        && arr.size() <= 5
-        && arr.size() == arr.toSet().size()
-        && (arr.size() < 1 || isNonEmptyString(arr[0], maxLen))
-        && (arr.size() < 2 || isNonEmptyString(arr[1], maxLen))
-        && (arr.size() < 3 || isNonEmptyString(arr[2], maxLen))
-        && (arr.size() < 4 || isNonEmptyString(arr[3], maxLen))
-        && (arr.size() < 5 || isNonEmptyString(arr[4], maxLen));
+      let n = arr is list ? arr.size() : -1;
+      return n >= 0
+        && n <= 5
+        && n == arr.toSet().size()
+        && (n < 1 || isNonEmptyString(arr[0], maxLen))
+        && (n < 2 || isNonEmptyString(arr[1], maxLen))
+        && (n < 3 || isNonEmptyString(arr[2], maxLen))
+        && (n < 4 || isNonEmptyString(arr[3], maxLen))
+        && (n < 5 || isNonEmptyString(arr[4], maxLen));
     }
 
     function isValidStringList8(arr, maxLen) {
-      return arr is list
-        && arr.size() <= 8
-        && arr.size() == arr.toSet().size()
-        && (arr.size() < 1 || isNonEmptyString(arr[0], maxLen))
-        && (arr.size() < 2 || isNonEmptyString(arr[1], maxLen))
-        && (arr.size() < 3 || isNonEmptyString(arr[2], maxLen))
-        && (arr.size() < 4 || isNonEmptyString(arr[3], maxLen))
-        && (arr.size() < 5 || isNonEmptyString(arr[4], maxLen))
-        && (arr.size() < 6 || isNonEmptyString(arr[5], maxLen))
-        && (arr.size() < 7 || isNonEmptyString(arr[6], maxLen))
-        && (arr.size() < 8 || isNonEmptyString(arr[7], maxLen));
+      let n = arr is list ? arr.size() : -1;
+      return n >= 0
+        && n <= 8
+        && n == arr.toSet().size()
+        && (n < 1 || isNonEmptyString(arr[0], maxLen))
+        && (n < 2 || isNonEmptyString(arr[1], maxLen))
+        && (n < 3 || isNonEmptyString(arr[2], maxLen))
+        && (n < 4 || isNonEmptyString(arr[3], maxLen))
+        && (n < 5 || isNonEmptyString(arr[4], maxLen))
+        && (n < 6 || isNonEmptyString(arr[5], maxLen))
+        && (n < 7 || isNonEmptyString(arr[6], maxLen))
+        && (n < 8 || isNonEmptyString(arr[7], maxLen));
     }
 
     function isValidAddress(addr) {
+      let k = addr is map ? addr.keys() : [];
       return addr is map
-        && addr.keys().hasAll(['line1', 'city', 'state', 'postalCode', 'country'])
-        && addr.keys().hasOnly(['line1', 'line2', 'city', 'state', 'postalCode', 'country'])
+        && k.hasAll(['line1', 'city', 'state', 'postalCode', 'country'])
+        && k.hasOnly(['line1', 'line2', 'city', 'state', 'postalCode', 'country'])
         && isNonEmptyString(addr.line1, 160)
-        && (!('line2' in addr) || isOptionalString(addr.line2, 160))
+        && isOptionalString(addr.get('line2', null), 160)
         && isNonEmptyString(addr.city, 80)
         && isNonEmptyString(addr.state, 80)
         && isNonEmptyString(addr.postalCode, 16)
@@ -212,12 +215,14 @@ service cloud.firestore {
 
     // ---- Entity Validators ----
     function isValidUser(data) {
-      return data.keys().hasAll([
+      let k = data.keys();
+      let mc = data.get('marketingConsent', null);
+      return k.hasAll([
           'uid', 'email', 'emailVerified', 'displayName', 'preferredLocale',
           'platformRole', 'fcmTokens', 'marketingConsent', 'onboardingCompleted',
           'createdAt', 'updatedAt'
         ])
-        && data.keys().hasOnly([
+        && k.hasOnly([
           'uid', 'email', 'emailVerified', 'displayName', 'phone', 'photoUrl',
           'preferredLocale', 'defaultBusinessId', 'platformRole', 'fcmTokens',
           'marketingConsent', 'onboardingCompleted', 'createdAt', 'updatedAt'
@@ -226,30 +231,33 @@ service cloud.firestore {
         && isValidEmail(data.email)
         && data.emailVerified is bool
         && isNonEmptyString(data.displayName, 120)
-        && (!('phone' in data) || isOptionalString(data.phone, 24))
-        && (!('photoUrl' in data) || isOptionalString(data.photoUrl, 2048))
-        && (data.preferredLocale == 'en-IN' || data.preferredLocale == 'en-US' || data.preferredLocale == 'ta-IN')
-        && (!('defaultBusinessId' in data) || isOptionalString(data.defaultBusinessId, 128))
-        && (data.platformRole == 'user' || data.platformRole == 'super_admin')
+        && isOptionalString(data.get('phone', null), 24)
+        && isOptionalString(data.get('photoUrl', null), 2048)
+        && data.preferredLocale in ['en-IN', 'en-US', 'ta-IN']
+        && isOptionalString(data.get('defaultBusinessId', null), 128)
+        && data.platformRole in ['user', 'super_admin']
         && isValidStringList5(data.fcmTokens, 512)
-        && data.marketingConsent is map
-        && data.marketingConsent.keys().hasAll(['emailOptIn', 'updatedAt'])
-        && data.marketingConsent.keys().hasOnly(['emailOptIn', 'updatedAt'])
-        && data.marketingConsent.emailOptIn is bool
-        && isNonEmptyString(data.marketingConsent.updatedAt, 40)
+        && mc is map
+        && mc.keys().size() == 2
+        && mc.emailOptIn is bool
+        && isNonEmptyString(mc.updatedAt, 40)
         && data.onboardingCompleted is bool
         && isNonEmptyString(data.createdAt, 40)
         && isNonEmptyString(data.updatedAt, 40);
     }
 
     function isValidBusinessBase(data) {
-      return data.keys().hasAll([
+      let k = data.keys();
+      let ts = data.get('taxSettings', null);
+      let ds = data.get('documentSettings', null);
+      let dsc = data.get('defaultServiceCategories', null);
+      return k.hasAll([
           'businessId', 'name', 'category', 'country', 'currency', 'timezone',
           'email', 'phone', 'address', 'servicesOffered', 'defaultServiceCategories',
           'taxSettings', 'documentSettings', 'ownerUid', 'entitlements', 'usage',
           'referralCode', 'acquisitionSource', 'status', 'createdAt', 'updatedAt'
         ])
-        && data.keys().hasOnly([
+        && k.hasOnly([
           'businessId', 'name', 'category', 'country', 'currency', 'timezone',
           'email', 'phone', 'address', 'servicesOffered', 'defaultServiceCategories',
           'taxSettings', 'documentSettings', 'ownerUid', 'entitlements', 'usage',
@@ -268,33 +276,29 @@ service cloud.firestore {
         && data.servicesOffered is list
         && data.servicesOffered.size() >= 1
         && isValidStringList8(data.servicesOffered, 60)
-        && data.defaultServiceCategories is list
-        && data.defaultServiceCategories.size() >= 1
-        && data.defaultServiceCategories.size() <= 5
-        && data.defaultServiceCategories.size() == data.defaultServiceCategories.toSet().size()
-        && data.defaultServiceCategories.hasOnly([
-          'Repair', 'Installation', 'Preventive Maintenance', 'Gas Refill', 'AMC Service'
-        ])
-        && data.taxSettings is map
-        && data.taxSettings.keys().hasAll(['taxLabel', 'defaultTaxRateBps'])
-        && data.taxSettings.keys().hasOnly(['taxLabel', 'taxId', 'defaultTaxRateBps'])
-        && (data.taxSettings.taxLabel == 'GST' || data.taxSettings.taxLabel == 'Sales Tax')
-        && (!('taxId' in data.taxSettings) || isOptionalString(data.taxSettings.taxId, 40))
-        && data.taxSettings.defaultTaxRateBps is int
-        && data.taxSettings.defaultTaxRateBps >= 0 && data.taxSettings.defaultTaxRateBps <= 5000
-        && data.documentSettings is map
-        && data.documentSettings.keys().hasAll(['quotationPrefix', 'nextQuotationSeq', 'invoicePrefix', 'nextInvoiceSeq', 'paymentTermsDays'])
-        && data.documentSettings.keys().hasOnly(['quotationPrefix', 'nextQuotationSeq', 'invoicePrefix', 'nextInvoiceSeq', 'paymentTermsDays', 'footerNotes', 'logoStoragePath'])
-        && isNonEmptyString(data.documentSettings.quotationPrefix, 8)
-        && isNonEmptyString(data.documentSettings.invoicePrefix, 8)
-        && data.documentSettings.nextQuotationSeq is int && data.documentSettings.nextQuotationSeq >= 1
-        && data.documentSettings.nextInvoiceSeq is int && data.documentSettings.nextInvoiceSeq >= 1
-        && data.documentSettings.paymentTermsDays is int && data.documentSettings.paymentTermsDays >= 0 && data.documentSettings.paymentTermsDays <= 365
-        && (!('footerNotes' in data.documentSettings) || isOptionalString(data.documentSettings.footerNotes, 500))
-        && (!('logoStoragePath' in data.documentSettings) || isOptionalString(data.documentSettings.logoStoragePath, 300))
+        && dsc is list
+        && dsc.size() >= 1 && dsc.size() <= 5
+        && dsc.size() == dsc.toSet().size()
+        && dsc.hasOnly(['Repair', 'Installation', 'Preventive Maintenance', 'Gas Refill', 'AMC Service'])
+        && ts is map
+        && ts.keys().hasAll(['taxLabel', 'defaultTaxRateBps'])
+        && ts.keys().hasOnly(['taxLabel', 'taxId', 'defaultTaxRateBps'])
+        && ts.taxLabel in ['GST', 'Sales Tax']
+        && isOptionalString(ts.get('taxId', null), 40)
+        && ts.defaultTaxRateBps is int && ts.defaultTaxRateBps >= 0 && ts.defaultTaxRateBps <= 5000
+        && ds is map
+        && ds.keys().hasAll(['quotationPrefix', 'nextQuotationSeq', 'invoicePrefix', 'nextInvoiceSeq', 'paymentTermsDays'])
+        && ds.keys().hasOnly(['quotationPrefix', 'nextQuotationSeq', 'invoicePrefix', 'nextInvoiceSeq', 'paymentTermsDays', 'footerNotes', 'logoStoragePath'])
+        && isNonEmptyString(ds.quotationPrefix, 8)
+        && isNonEmptyString(ds.invoicePrefix, 8)
+        && ds.nextQuotationSeq is int && ds.nextQuotationSeq >= 1
+        && ds.nextInvoiceSeq is int && ds.nextInvoiceSeq >= 1
+        && ds.paymentTermsDays is int && ds.paymentTermsDays >= 0 && ds.paymentTermsDays <= 365
+        && isOptionalString(ds.get('footerNotes', null), 500)
+        && isOptionalString(ds.get('logoStoragePath', null), 300)
         && isNonEmptyString(data.ownerUid, 128)
         && isNonEmptyString(data.referralCode, 32)
-        && (!('referredByCode' in data) || isOptionalString(data.referredByCode, 32))
+        && isOptionalString(data.get('referredByCode', null), 32)
         && data.acquisitionSource in ['organic', 'referral', 'campaign', 'direct']
         && data.status in ['active', 'suspended', 'pending_deletion']
         && isNonEmptyString(data.createdAt, 40)
@@ -302,46 +306,32 @@ service cloud.firestore {
     }
 
     function isValidNewFreeBusiness(data) {
+      let ent = data.get('entitlements', null);
+      let u = data.get('usage', null);
       return isValidBusinessBase(data)
         && data.status == 'active'
-        && (!('logoStoragePath' in data.documentSettings) || data.documentSettings.logoStoragePath == null)
-        && data.entitlements is map
-        && data.entitlements.keys().hasAll([
-          'planId', 'status', 'maxCustomers', 'maxMonthlyJobs',
-          'maxMonthlyQuotations', 'maxMonthlyInvoices', 'maxTechnicians',
-          'customBranding', 'advancedReminders', 'detailedReports', 'extendedBackup'
-        ])
-        && data.entitlements.keys().hasOnly([
-          'planId', 'status', 'maxCustomers', 'maxMonthlyJobs',
-          'maxMonthlyQuotations', 'maxMonthlyInvoices', 'maxTechnicians',
-          'customBranding', 'advancedReminders', 'detailedReports', 'extendedBackup'
-        ])
-        && data.entitlements.planId == 'free'
-        && data.entitlements.status == 'active'
-        && data.entitlements.maxCustomers == 25
-        && data.entitlements.maxMonthlyJobs == 30
-        && data.entitlements.maxMonthlyQuotations == 10
-        && data.entitlements.maxMonthlyInvoices == 10
-        && data.entitlements.maxTechnicians == 1
-        && data.entitlements.customBranding == false
-        && data.entitlements.advancedReminders == false
-        && data.entitlements.detailedReports == false
-        && data.entitlements.extendedBackup == false
-        && data.usage is map
-        && data.usage.keys().hasAll([
-          'periodKey', 'totalCustomers', 'monthlyJobs',
-          'monthlyQuotations', 'monthlyInvoices', 'activeTechnicians'
-        ])
-        && data.usage.keys().hasOnly([
-          'periodKey', 'totalCustomers', 'monthlyJobs',
-          'monthlyQuotations', 'monthlyInvoices', 'activeTechnicians'
-        ])
-        && isNonEmptyString(data.usage.periodKey, 10)
-        && data.usage.totalCustomers == 0
-        && data.usage.monthlyJobs == 0
-        && data.usage.monthlyQuotations == 0
-        && data.usage.monthlyInvoices == 0
-        && data.usage.activeTechnicians == 1;
+        && data.documentSettings.get('logoStoragePath', null) == null
+        && ent is map
+        && ent.keys().size() == 11
+        && ent.planId == 'free'
+        && ent.status == 'active'
+        && ent.maxCustomers == 25
+        && ent.maxMonthlyJobs == 30
+        && ent.maxMonthlyQuotations == 10
+        && ent.maxMonthlyInvoices == 10
+        && ent.maxTechnicians == 1
+        && ent.customBranding == false
+        && ent.advancedReminders == false
+        && ent.detailedReports == false
+        && ent.extendedBackup == false
+        && u is map
+        && u.keys().size() == 6
+        && isNonEmptyString(u.periodKey, 10)
+        && u.totalCustomers == 0
+        && u.monthlyJobs == 0
+        && u.monthlyQuotations == 0
+        && u.monthlyInvoices == 0
+        && u.activeTechnicians == 1;
     }
 
     function isValidMembership(data) {
@@ -544,7 +534,7 @@ service cloud.firestore {
         && item.quantity is number && item.quantity > 0 && item.quantity <= 10000
         && item.unitPriceMinor is int && item.unitPriceMinor >= 0 && item.unitPriceMinor <= 1000000000
         && item.taxRateBps is int && item.taxRateBps >= 0 && item.taxRateBps <= 5000
-        && item.lineTotalMinor is int && item.lineTotalMinor >= 0;
+        && item.lineTotalMinor is int && item.lineTotalMinor >= 0 && item.lineTotalMinor <= 10000000000;
     }
 
     function isValidLineItemList10(arr) {
@@ -870,10 +860,12 @@ service cloud.firestore {
         && request.resource.data.status == 'active'
         && (!('invitedByUid' in request.resource.data) || request.resource.data.invitedByUid == null)
         && !exists(/databases/$(database)/documents/businesses/$(request.resource.data.businessId))
+        && existsAfter(/databases/$(database)/documents/businesses/$(request.resource.data.businessId))
         && getAfter(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)).data.ownerUid == request.auth.uid
         && (!('technicianId' in request.resource.data)
           || request.resource.data.technicianId == null
-          || (getAfter(/databases/$(database)/documents/technicians/$(request.resource.data.technicianId)).data.businessId == request.resource.data.businessId
+          || (existsAfter(/databases/$(database)/documents/technicians/$(request.resource.data.technicianId))
+            && getAfter(/databases/$(database)/documents/technicians/$(request.resource.data.technicianId)).data.businessId == request.resource.data.businessId
             && getAfter(/databases/$(database)/documents/technicians/$(request.resource.data.technicianId)).data.uid == request.auth.uid));
       allow update, delete: if false;
     }
@@ -915,7 +907,9 @@ service cloud.firestore {
             && request.resource.data.get('uid', '') == request.auth.uid
             && request.resource.data.email == request.auth.token.email
             && !exists(/databases/$(database)/documents/businesses/$(request.resource.data.businessId))
+            && existsAfter(/databases/$(database)/documents/businesses/$(request.resource.data.businessId))
             && getAfter(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)).data.ownerUid == request.auth.uid
+            && existsAfter(/databases/$(database)/documents/memberships/$(request.resource.data.businessId + '_' + request.auth.uid))
             && getAfter(/databases/$(database)/documents/memberships/$(request.resource.data.businessId + '_' + request.auth.uid)).data.technicianId == technicianId));
       allow update: if isBusinessManager(resource.data.businessId)
         && isActiveBusiness(resource.data.businessId)
@@ -961,10 +955,11 @@ service cloud.firestore {
         && isValidJob(request.resource.data)
         && areImmutableFieldsUnchanged(['jobId', 'businessId', 'jobNumber', 'customerId', 'createdByUid', 'createdAt'])
         && ((isBusinessManager(resource.data.businessId)
-            && technicianAssignmentConsistent(request.resource.data, resource.data.businessId)
-            && (!('assignedTechnicianUid' in request.resource.data)
-              || request.resource.data.assignedTechnicianUid == null
-              || isUidActiveMember(request.resource.data.assignedTechnicianUid, resource.data.businessId))
+            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['assignedTechnicianId', 'assignedTechnicianUid'])
+              || (technicianAssignmentConsistent(request.resource.data, resource.data.businessId)
+                && (!('assignedTechnicianUid' in request.resource.data)
+                  || request.resource.data.assignedTechnicianUid == null
+                  || isUidActiveMember(request.resource.data.assignedTechnicianUid, resource.data.businessId))))
             && (!('quotationId' in request.resource.data)
               || request.resource.data.quotationId == null
               || quotationBelongsToBusiness(request.resource.data.quotationId, resource.data.businessId))

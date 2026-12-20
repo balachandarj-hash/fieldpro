@@ -1,4 +1,4 @@
-import { doc, getDoc, writeBatch } from 'firebase/firestore';
+import { doc, runTransaction, writeBatch } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import {
   DEFAULT_PLAN_CONFIG,
@@ -46,8 +46,9 @@ function currentPeriodKey(date: Date): string {
 
 /**
  * Atomically provisions a new Free-plan multi-tenant business workspace in Cloud Firestore.
- * Security rules strictly verify that client onboarding can only set Free entitlements,
- * bind a single owner technician, and never mutate immutable fields on an existing users/{uid} doc.
+ * Writes the 3 cross-referenced tenant records (business + owner membership + owner technician)
+ * in one atomic batch (staying well within Firestore's per-request security-rule expression cap),
+ * then binds `users/{uid}.defaultBusinessId` in a dedicated transaction.
  */
 export async function completeWorkspaceOnboarding(
   user: User,
@@ -58,14 +59,27 @@ export async function completeWorkspaceOnboarding(
   const now = new Date();
   const nowIso = now.toISOString();
 
+  const tokenResult = await user.getIdTokenResult();
+  const verifiedAuthEmail =
+    typeof tokenResult.claims.email === 'string' && tokenResult.claims.email.length > 0
+      ? tokenResult.claims.email
+      : (user.email ?? parsed.businessEmail);
+  const tokenEmailVerified = tokenResult.claims.email_verified === true;
+
   const businessId = randomId('biz');
   const technicianId = randomId('tech');
   const membershipId = `${businessId}_${user.uid}`;
   const currency = defaultCurrencyForCountry(parsed.country);
   const taxProfile = defaultTaxProfileForCountry(parsed.country);
-  const verifiedAuthEmail = user.email ?? parsed.businessEmail;
-  const displayName =
-    user.displayName?.trim() || (verifiedAuthEmail ? verifiedAuthEmail.split('@')[0]! : 'Business Owner');
+  const displayName = (
+    user.displayName?.trim() ||
+    (verifiedAuthEmail ? verifiedAuthEmail.split('@')[0]! : 'Business Owner')
+  ).slice(0, 120);
+  const uniqueServices = Array.from(new Set(parsed.servicesOffered.map((s) => s.trim()).filter(Boolean))).slice(
+    0,
+    8,
+  );
+  const cleanPhone = (user.phoneNumber ?? parsed.contactNumber).slice(0, 24);
 
   const business: Business = {
     businessId,
@@ -75,12 +89,16 @@ export async function completeWorkspaceOnboarding(
     currency,
     timezone: parsed.timezone,
     email: parsed.businessEmail,
-    phone: parsed.contactNumber,
+    phone: parsed.contactNumber.slice(0, 24),
     address: {
-      ...parsed.address,
+      line1: parsed.address.line1,
+      ...(parsed.address.line2 ? { line2: parsed.address.line2 } : {}),
+      city: parsed.address.city,
+      state: parsed.address.state,
+      postalCode: parsed.address.postalCode,
       country: parsed.country,
     },
-    servicesOffered: parsed.servicesOffered,
+    servicesOffered: uniqueServices,
     defaultServiceCategories: DEFAULT_HVAC_CATEGORIES,
     taxSettings: {
       taxLabel: taxProfile.taxLabel,
@@ -137,9 +155,9 @@ export async function completeWorkspaceOnboarding(
     businessId,
     uid: user.uid,
     name: displayName,
-    phone: parsed.contactNumber,
+    phone: parsed.contactNumber.slice(0, 24),
     email: verifiedAuthEmail,
-    skills: parsed.servicesOffered.slice(0, 8),
+    skills: uniqueServices,
     availabilityStatus: 'available',
     activeJobsCount: 0,
     completedJobsCount: 0,
@@ -148,51 +166,57 @@ export async function completeWorkspaceOnboarding(
     updatedAt: nowIso,
   };
 
+  // Step 1: Atomic 3-document tenant provisioning batch
   try {
-    const userRef = doc(db, 'users', user.uid);
-    const existingUserSnap = await getDoc(userRef);
-
     const batch = writeBatch(db);
     batch.set(doc(db, 'businesses', businessId), business);
     batch.set(doc(db, 'memberships', membershipId), membership);
     batch.set(doc(db, 'technicians', technicianId), ownerTechnician);
-
-    if (existingUserSnap.exists()) {
-      // Preserve immutable uid, email, platformRole, createdAt, fcmTokens, and marketingConsent
-      batch.update(userRef, {
-        displayName,
-        phone: user.phoneNumber ?? parsed.contactNumber,
-        emailVerified: user.emailVerified,
-        preferredLocale: parsed.country === 'IN' ? 'en-IN' : 'en-US',
-        defaultBusinessId: businessId,
-        onboardingCompleted: true,
-        updatedAt: nowIso,
-      });
-    } else {
-      batch.set(userRef, {
-        uid: user.uid,
-        email: verifiedAuthEmail,
-        emailVerified: user.emailVerified,
-        displayName,
-        phone: user.phoneNumber ?? parsed.contactNumber,
-        photoUrl: user.photoURL ?? null,
-        preferredLocale: parsed.country === 'IN' ? 'en-IN' : 'en-US',
-        defaultBusinessId: businessId,
-        platformRole: 'user',
-        fcmTokens: [],
-        marketingConsent: {
-          emailOptIn: true,
-          updatedAt: nowIso,
-        },
-        onboardingCompleted: true,
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      });
-    }
-
     await batch.commit();
-    return { businessId, membershipId };
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `businesses/${businessId}`);
   }
+
+  // Step 2: Bind defaultBusinessId on users/{uid} in a dedicated atomic transaction
+  const userRef = doc(db, 'users', user.uid);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(userRef);
+      if (snap.exists()) {
+        tx.update(userRef, {
+          displayName,
+          phone: cleanPhone,
+          emailVerified: tokenEmailVerified,
+          preferredLocale: parsed.country === 'IN' ? 'en-IN' : 'en-US',
+          defaultBusinessId: businessId,
+          onboardingCompleted: true,
+          updatedAt: nowIso,
+        });
+      } else {
+        tx.set(userRef, {
+          uid: user.uid,
+          email: verifiedAuthEmail,
+          emailVerified: tokenEmailVerified,
+          displayName,
+          phone: cleanPhone,
+          photoUrl: user.photoURL ? user.photoURL.slice(0, 2048) : null,
+          preferredLocale: parsed.country === 'IN' ? 'en-IN' : 'en-US',
+          defaultBusinessId: businessId,
+          platformRole: 'user',
+          fcmTokens: [],
+          marketingConsent: {
+            emailOptIn: true,
+            updatedAt: nowIso,
+          },
+          onboardingCompleted: true,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        });
+      }
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `users/${user.uid}`);
+  }
+
+  return { businessId, membershipId };
 }
