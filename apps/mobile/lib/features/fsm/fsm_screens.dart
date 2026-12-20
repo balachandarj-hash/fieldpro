@@ -4,6 +4,7 @@ import '../../core/models/domain_models.dart';
 import '../../core/providers/app_state_provider.dart';
 import '../../core/rules/business_rules.dart';
 import '../../core/theme/fieldpro_theme.dart';
+import '../sync/offline_sync_service.dart';
 import 'fsm_state.dart';
 import 'pdf_document_builder.dart';
 
@@ -115,6 +116,7 @@ class JobsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final fsm = ref.watch(fsmWorkspaceProvider);
     final prefs = ref.watch(appPreferencesProvider);
+    final syncState = ref.watch(syncAndNotificationsProvider);
 
     return Scaffold(
       backgroundColor: FieldProColors.canvas,
@@ -141,6 +143,9 @@ class JobsScreen extends ConsumerWidget {
                 JobStatus.inProgress => JobStatus.completed,
                 _ => null,
               };
+              final beforeCount = syncState.photoCountForJob(job.jobId, 'before');
+              final afterCount = syncState.photoCountForJob(job.jobId, 'after');
+
               return Card(
                 margin: const EdgeInsets.only(bottom: 12),
                 child: Padding(
@@ -175,16 +180,44 @@ class JobsScreen extends ConsumerWidget {
                               .toggleJobChecklist(job.jobId, item.id),
                         ),
                       ),
-                      if (nextStatus != null)
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: FilledButton(
-                            onPressed: () => ref
-                                .read(fsmWorkspaceProvider.notifier)
-                                .advanceJobStatus(job.jobId, nextStatus),
-                            child: Text('Mark ${nextStatus.name}'),
+                      const Divider(),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: () {
+                              ref.read(syncAndNotificationsProvider.notifier).enqueueJobPhoto(
+                                    businessId: 'active_biz',
+                                    jobId: job.jobId,
+                                    phase: 'before',
+                                    isOffline: prefs.isOfflineSimulated,
+                                  );
+                            },
+                            icon: const Icon(Icons.camera_alt_outlined, size: 16),
+                            label: Text('Before ($beforeCount/5)'),
                           ),
-                        ),
+                          OutlinedButton.icon(
+                            onPressed: () {
+                              ref.read(syncAndNotificationsProvider.notifier).enqueueJobPhoto(
+                                    businessId: 'active_biz',
+                                    jobId: job.jobId,
+                                    phase: 'after',
+                                    isOffline: prefs.isOfflineSimulated,
+                                  );
+                            },
+                            icon: const Icon(Icons.camera_alt_outlined, size: 16),
+                            label: Text('After ($afterCount/5)'),
+                          ),
+                          if (nextStatus != null)
+                            FilledButton(
+                              onPressed: () => ref
+                                  .read(fsmWorkspaceProvider.notifier)
+                                  .advanceJobStatus(job.jobId, nextStatus),
+                              child: Text('Mark ${nextStatus.name}'),
+                            ),
+                        ],
+                      ),
                     ],
                   ),
                 ),

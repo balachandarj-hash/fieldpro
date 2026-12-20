@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import '../../features/auth/auth_and_onboarding_screens.dart';
 import '../../features/fsm/fsm_screens.dart';
+import '../../features/notifications/notifications_and_reminders_screen.dart';
 import '../../features/sections/section_screens.dart';
 import '../../features/shell/app_shell_screen.dart';
 
@@ -43,16 +44,7 @@ final appRouter = GoRouter(
         ),
         GoRoute(
           path: '/notifications',
-          builder: (context, state) => const ModuleInfoScreen(
-            title: 'Notifications',
-            collection: 'notifications/{notificationId}',
-            phaseTarget: 'Phase 5',
-            bullets: [
-              'Native Android FCM push channels for job assignments & reminders',
-              'AMC follow-up reminders and overdue invoice alerts',
-              'Subscription renewal and billing notifications',
-            ],
-          ),
+          builder: (context, state) => const NotificationsAndRemindersScreen(),
         ),
         GoRoute(
           path: '/settings',

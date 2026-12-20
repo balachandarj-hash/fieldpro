@@ -1,11 +1,13 @@
 import { getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAuth, type Auth } from 'firebase/auth';
 import { getFirestore, type Firestore } from 'firebase/firestore';
+import { getStorage, type FirebaseStorage } from 'firebase/storage';
 import firebaseConfig from './firebase-config.json';
 
 let cachedApp: FirebaseApp | null = null;
 let cachedAuth: Auth | null = null;
 let cachedDb: Firestore | null = null;
+let cachedStorage: FirebaseStorage | null = null;
 
 export function getFirebaseApp(): FirebaseApp {
   if (cachedApp) return cachedApp;
@@ -23,6 +25,12 @@ export function getFirebaseDb(): Firestore {
   if (cachedDb) return cachedDb;
   cachedDb = getFirestore(getFirebaseApp(), firebaseConfig.firestoreDatabaseId);
   return cachedDb;
+}
+
+export function getFirebaseStorage(): FirebaseStorage {
+  if (cachedStorage) return cachedStorage;
+  cachedStorage = getStorage(getFirebaseApp());
+  return cachedStorage;
 }
 
 export enum OperationType {

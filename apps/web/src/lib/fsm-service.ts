@@ -12,6 +12,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import type {
+  AppNotification,
   Business,
   Customer,
   CustomerPayment,
@@ -24,6 +25,10 @@ import type {
   Membership,
   Quotation,
   QuotationStatus,
+  Reminder,
+  ReminderChannel,
+  ReminderStatus,
+  ReminderType,
   ServiceJob,
   Technician,
   TechnicianAvailability,
@@ -791,5 +796,127 @@ export async function updateBusinessSettings(params: {
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `businesses/${params.business.businessId}`);
+  }
+}
+
+// ---- Reminders & In-App Notifications ----
+
+export function subscribeReminders(
+  businessId: string,
+  role: Membership['role'] | undefined,
+  uid: string,
+  onData: (items: Reminder[]) => void,
+  onError?: (err: Error) => void,
+): Unsubscribe {
+  const db = getFirebaseDb();
+  const q =
+    role === 'technician'
+      ? query(
+          collection(db, 'reminders'),
+          where('businessId', '==', businessId),
+          where('assignedUid', '==', uid),
+        )
+      : query(collection(db, 'reminders'), where('businessId', '==', businessId));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => d.data() as Reminder)
+        .sort((a, b) => a.dueAt.localeCompare(b.dueAt));
+      onData(list);
+    },
+    (err) => onError?.(err),
+  );
+}
+
+export async function createReminder(params: {
+  businessId: string;
+  uid: string;
+  assignedUid: string;
+  type: ReminderType;
+  customerId?: string | null;
+  jobId?: string | null;
+  invoiceId?: string | null;
+  title: string;
+  message: string;
+  dueAtIso: string;
+  channels: ReminderChannel[];
+}): Promise<Reminder> {
+  const nowIso = new Date().toISOString();
+  const reminderId = makeId('rem');
+  const uniqueChannels = Array.from(new Set(params.channels)).slice(0, 3);
+  const reminder: Reminder = {
+    reminderId,
+    businessId: params.businessId,
+    type: params.type,
+    customerId: params.customerId ?? null,
+    jobId: params.jobId ?? null,
+    invoiceId: params.invoiceId ?? null,
+    assignedUid: params.assignedUid,
+    title: params.title.trim().slice(0, 140),
+    message: params.message.trim().slice(0, 500),
+    dueAt: params.dueAtIso,
+    channels: uniqueChannels.length > 0 ? uniqueChannels : ['in_app'],
+    status: 'pending',
+    sentAt: null,
+    createdByUid: params.uid,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  try {
+    await setDoc(doc(getFirebaseDb(), 'reminders', reminderId), reminder);
+    return reminder;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `reminders/${reminderId}`);
+  }
+}
+
+export async function updateReminderStatus(
+  reminderId: string,
+  status: ReminderStatus,
+): Promise<void> {
+  try {
+    await updateDoc(doc(getFirebaseDb(), 'reminders', reminderId), {
+      status,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `reminders/${reminderId}`);
+  }
+}
+
+export function subscribeNotifications(
+  businessId: string,
+  uid: string,
+  onData: (items: AppNotification[]) => void,
+  onError?: (err: Error) => void,
+): Unsubscribe {
+  const db = getFirebaseDb();
+  const q = query(
+    collection(db, 'notifications'),
+    where('businessId', '==', businessId),
+    where('recipientUid', '==', uid),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => d.data() as AppNotification)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      onData(list);
+    },
+    (err) => onError?.(err),
+  );
+}
+
+export async function markNotificationRead(notificationId: string): Promise<void> {
+  try {
+    await updateDoc(doc(getFirebaseDb(), 'notifications', notificationId), {
+      isRead: true,
+      readAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `notifications/${notificationId}`);
   }
 }

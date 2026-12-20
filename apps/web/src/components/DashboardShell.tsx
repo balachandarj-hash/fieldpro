@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { useAuth } from '@/lib/auth';
+import { subscribeNotifications } from '@/lib/fsm-service';
 
 const PRIMARY_NAV = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -36,6 +37,7 @@ const PRIMARY_NAV = [
 ];
 
 const SECONDARY_NAV = [
+  { href: '/notifications', label: 'Notifications', icon: Bell },
   { href: '/subscription', label: 'Subscription', icon: CreditCard },
   { href: '/settings', label: 'Business Settings', icon: Settings },
   { href: '/support', label: 'Help & Support', icon: HelpCircle },
@@ -52,7 +54,18 @@ const MOBILE_BOTTOM_NAV = [
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
   const { user, activeBusiness, membership, signInWithGoogle, signOutUser } = useAuth();
+
+  useEffect(() => {
+    if (!user || !activeBusiness) {
+      setUnreadCount(0);
+      return;
+    }
+    return subscribeNotifications(activeBusiness.businessId, user.uid, (list) => {
+      setUnreadCount(list.filter((n) => !n.isRead).length);
+    });
+  }, [activeBusiness, user]);
 
   const planLabel = activeBusiness?.entitlements.planId === 'pro' ? 'Pro Plan' : 'Free Plan';
 
@@ -178,11 +191,16 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                   </Link>
                 )}
                 <Link
-                  href="/support"
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
-                  aria-label="Notifications and Support"
+                  href="/notifications"
+                  className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
+                  aria-label="Notifications and Reminders"
                 >
                   <Bell className="h-4 w-4" />
+                  {unreadCount > 0 && (
+                    <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">
+                      {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
+                  )}
                 </Link>
                 <button
                   type="button"

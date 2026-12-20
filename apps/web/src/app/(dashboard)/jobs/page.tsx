@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { CheckSquare, Plus, Square } from 'lucide-react';
+import { Camera, CheckSquare, Plus, Square } from 'lucide-react';
 import type { Customer, JobPriority, JobStatus, ServiceJob, Technician } from '@fieldpro/shared-models';
 import { canTransitionJobStatus } from '@fieldpro/business-rules';
 import { useAuth } from '@/lib/auth';
@@ -13,6 +13,7 @@ import {
   toggleJobChecklistItem,
   transitionJobStatus,
 } from '@/lib/fsm-service';
+import { uploadServiceJobPhoto } from '@/lib/media-service';
 import { WorkspaceGate } from '@/components/WorkspaceGate';
 
 const STATUS_BADGE: Record<JobStatus, string> = {
@@ -348,6 +349,47 @@ export default function JobsPage() {
                       </div>
                     </div>
                   )}
+
+                  {/* Before & After Service Photos */}
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                      <span className="font-semibold text-slate-700">Service Photos:</span>
+                      <span>Before ({job.beforePhotos.length}/5)</span>
+                      <span>After ({job.afterPhotos.length}/5)</span>
+                    </div>
+                    {user && (
+                      <div className="flex flex-wrap gap-2">
+                        {(['before', 'after'] as const).map((phase) => (
+                          <label
+                            key={phase}
+                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                          >
+                            <Camera className="h-3.5 w-3.5 text-blue-700" />
+                            <span>Upload {phase === 'before' ? 'Before' : 'After'}</span>
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp"
+                              className="hidden"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                setError(null);
+                                void uploadServiceJobPhoto({
+                                  job,
+                                  phase,
+                                  file,
+                                  uid: user.uid,
+                                }).catch((err) =>
+                                  setError(err instanceof Error ? err.message : 'Photo upload failed'),
+                                );
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </article>
               );
             })}
