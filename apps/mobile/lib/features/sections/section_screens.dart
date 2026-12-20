@@ -297,6 +297,16 @@ class SettingsScreen extends ConsumerWidget {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => context.go('/onboarding'),
               ),
+              if (prefs.isOwnerOrAdmin) ...[
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.workspace_premium_outlined),
+                  title: const Text('Subscription & Plan'),
+                  subtitle: const Text('Manage Free / Pro via Google Play Billing'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.go('/subscription'),
+                ),
+              ],
             ],
           ),
         ),

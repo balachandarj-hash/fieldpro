@@ -1,7 +1,9 @@
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
+import { onMessagePublished } from 'firebase-functions/v2/pubsub';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
-import type { ServiceJob } from '@fieldpro/shared-models';
+import { defineSecret } from 'firebase-functions/params';
+import type { Business, Membership, ServiceJob, SubscriptionRecord } from '@fieldpro/shared-models';
 import { DEFAULT_DATABASE_ID, getAdminDb } from './config.js';
 import { provisionBusinessWorkspace } from './services/onboarding.js';
 import { inviteTeamMember } from './services/membership.js';
@@ -12,6 +14,42 @@ import {
   dispatchPushToUser,
   sweepOverdueInvoicesNow,
 } from './services/notifications.js';
+import {
+  applySubscriptionEventAtomically,
+  assertNoCrossProviderConflict,
+  expireGracePeriodSubscriptions,
+  loadRuntimePlanConfig,
+  rolloverMonthlyUsageCounters,
+} from './payments/entitlement_engine.js';
+import {
+  cancelRazorpaySubscription,
+  createRazorpaySubscriptionSession,
+  normalizeRazorpayWebhookEvent,
+  verifyRazorpayCheckoutSignature,
+  verifyRazorpayWebhookSignature,
+} from './payments/razorpay_adapter.js';
+import {
+  cancelStripeSubscription,
+  createStripeCheckoutSession,
+  createStripeCustomerPortalSession,
+  normalizeStripeWebhookEvent,
+  verifyStripeWebhookSignature,
+} from './payments/stripe_adapter.js';
+import {
+  decodeGooglePlayRtdnMessage,
+  fetchGooglePlaySubscriptionV2,
+  normalizeGooglePlaySubscriptionV2,
+} from './payments/google_play_adapter.js';
+
+// ---- Secret Manager Definitions (NEVER hardcoded or shipped to clients) ----
+const RAZORPAY_KEY_ID = defineSecret('RAZORPAY_KEY_ID');
+const RAZORPAY_KEY_SECRET = defineSecret('RAZORPAY_KEY_SECRET');
+const RAZORPAY_WEBHOOK_SECRET = defineSecret('RAZORPAY_WEBHOOK_SECRET');
+const STRIPE_SECRET_KEY = defineSecret('STRIPE_SECRET_KEY');
+const STRIPE_WEBHOOK_SECRET = defineSecret('STRIPE_WEBHOOK_SECRET');
+const GOOGLE_PLAY_ACCESS_TOKEN = defineSecret('GOOGLE_PLAY_ACCESS_TOKEN');
+
+// ---- Onboarding & Membership Callables ----
 
 export const completeBusinessOnboarding = onCall(
   { region: 'us-east1', enforceAppCheck: false },
@@ -98,6 +136,388 @@ export const inviteBusinessMember = onCall(
   },
 );
 
+// ---- Helper: Verify caller is Business Owner ----
+
+async function assertBusinessOwner(businessId: string, uid: string): Promise<Business> {
+  const db = getAdminDb();
+  const memSnap = await db.collection('memberships').doc(`${businessId}_${uid}`).get();
+  if (!memSnap.exists) {
+    throw new HttpsError('permission-denied', 'Caller is not a member of this business.');
+  }
+  const mem = memSnap.data() as Membership;
+  if (mem.status !== 'active' || mem.role !== 'business_owner') {
+    throw new HttpsError(
+      'permission-denied',
+      'Only the Business Owner can manage subscription billing.',
+    );
+  }
+  const bizSnap = await db.collection('businesses').doc(businessId).get();
+  if (!bizSnap.exists) {
+    throw new HttpsError('not-found', 'Business not found.');
+  }
+  return bizSnap.data() as Business;
+}
+
+// ---- Subscription Checkout & Management Callables ----
+
+export const createSubscriptionCheckout = onCall(
+  {
+    region: 'us-east1',
+    secrets: [RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, STRIPE_SECRET_KEY],
+  },
+  async (request) => {
+    if (!request.auth || request.auth.token.email_verified !== true) {
+      throw new HttpsError('unauthenticated', 'Verified account required.');
+    }
+    const { businessId, interval, successUrl, cancelUrl } = (request.data ?? {}) as {
+      businessId?: string;
+      interval?: 'monthly' | 'annual';
+      successUrl?: string;
+      cancelUrl?: string;
+    };
+    if (!businessId || (interval !== 'monthly' && interval !== 'annual')) {
+      throw new HttpsError('invalid-argument', 'Valid businessId and interval required.');
+    }
+
+    const business = await assertBusinessOwner(businessId, request.auth.uid);
+    const db = getAdminDb();
+    const existingSubSnap = await db.collection('subscriptions').doc(businessId).get();
+    const existingSub = existingSubSnap.exists
+      ? (existingSubSnap.data() as SubscriptionRecord)
+      : null;
+
+    const targetProvider = business.country === 'IN' ? 'razorpay' : 'stripe';
+    try {
+      assertNoCrossProviderConflict(existingSub, targetProvider);
+    } catch (err) {
+      throw new HttpsError('failed-precondition', err instanceof Error ? err.message : 'Conflict');
+    }
+
+    const plans = await loadRuntimePlanConfig();
+    const regional = plans.pro.pricing[business.country];
+
+    if (business.country === 'IN') {
+      const planId =
+        interval === 'annual' ? regional.razorpayAnnualPlanId : regional.razorpayMonthlyPlanId;
+      if (!planId) {
+        throw new HttpsError(
+          'failed-precondition',
+          'Razorpay Plan ID is not yet configured in platform_config/plans.',
+        );
+      }
+      return createRazorpaySubscriptionSession(
+        {
+          businessId,
+          ownerUid: request.auth.uid,
+          ownerEmail: request.auth.token.email ?? business.email,
+          businessName: business.name,
+          country: 'IN',
+          currency: 'INR',
+          interval,
+          providerPlanOrPriceId: planId,
+          successUrl: successUrl ?? 'https://fieldpro.app/subscription?status=success',
+          cancelUrl: cancelUrl ?? 'https://fieldpro.app/subscription?status=canceled',
+        },
+        {
+          keyId: RAZORPAY_KEY_ID.value(),
+          keySecret: RAZORPAY_KEY_SECRET.value(),
+        },
+      );
+    }
+
+    const priceId =
+      interval === 'annual' ? regional.stripeAnnualPriceId : regional.stripeMonthlyPriceId;
+    if (!priceId) {
+      throw new HttpsError(
+        'failed-precondition',
+        'Stripe Price ID is not yet configured in platform_config/plans.',
+      );
+    }
+    return createStripeCheckoutSession(
+      {
+        businessId,
+        ownerUid: request.auth.uid,
+        ownerEmail: request.auth.token.email ?? business.email,
+        businessName: business.name,
+        country: 'US',
+        currency: 'USD',
+        interval,
+        providerPlanOrPriceId: priceId,
+        successUrl: successUrl ?? 'https://fieldpro.app/subscription?status=success',
+        cancelUrl: cancelUrl ?? 'https://fieldpro.app/subscription?status=canceled',
+      },
+      STRIPE_SECRET_KEY.value(),
+    );
+  },
+);
+
+export const verifyRazorpayCheckout = onCall(
+  { region: 'us-east1', secrets: [RAZORPAY_KEY_SECRET] },
+  async (request) => {
+    if (!request.auth || request.auth.token.email_verified !== true) {
+      throw new HttpsError('unauthenticated', 'Verified account required.');
+    }
+    const { businessId, paymentId, subscriptionId, signature, interval } = (request.data ??
+      {}) as {
+      businessId?: string;
+      paymentId?: string;
+      subscriptionId?: string;
+      signature?: string;
+      interval?: 'monthly' | 'annual';
+    };
+    if (!businessId || !paymentId || !subscriptionId || !signature) {
+      throw new HttpsError('invalid-argument', 'Missing Razorpay verification fields.');
+    }
+
+    await assertBusinessOwner(businessId, request.auth.uid);
+    const valid = verifyRazorpayCheckoutSignature({
+      paymentId,
+      subscriptionId,
+      signature,
+      keySecret: RAZORPAY_KEY_SECRET.value(),
+    });
+    if (!valid) {
+      throw new HttpsError('permission-denied', 'Invalid Razorpay payment signature.');
+    }
+
+    const plans = await loadRuntimePlanConfig();
+    const billingInterval = interval === 'annual' ? 'annual' : 'monthly';
+    const amountMinor =
+      billingInterval === 'annual'
+        ? plans.pro.pricing.IN.annualMinor
+        : plans.pro.pricing.IN.monthlyMinor;
+
+    return applySubscriptionEventAtomically({
+      provider: 'razorpay',
+      providerEventId: `checkout_${paymentId}`,
+      eventType: 'checkout.verified',
+      action: 'activated',
+      businessId,
+      planId: 'pro',
+      billingInterval,
+      country: 'IN',
+      currency: 'INR',
+      amountMinor,
+      status: 'active',
+      providerSubscriptionId: subscriptionId,
+      signatureVerified: true,
+      payloadSummary: { paymentId, subscriptionId },
+    });
+  },
+);
+
+export const createStripeBillingPortal = onCall(
+  { region: 'us-east1', secrets: [STRIPE_SECRET_KEY] },
+  async (request) => {
+    if (!request.auth || request.auth.token.email_verified !== true) {
+      throw new HttpsError('unauthenticated', 'Verified account required.');
+    }
+    const { businessId, returnUrl } = (request.data ?? {}) as {
+      businessId?: string;
+      returnUrl?: string;
+    };
+    if (!businessId) {
+      throw new HttpsError('invalid-argument', 'businessId is required.');
+    }
+    await assertBusinessOwner(businessId, request.auth.uid);
+
+    const subSnap = await getAdminDb().collection('subscriptions').doc(businessId).get();
+    const sub = subSnap.exists ? (subSnap.data() as SubscriptionRecord) : null;
+    if (!sub || sub.provider !== 'stripe' || !sub.providerCustomerId) {
+      throw new HttpsError('failed-precondition', 'No active Stripe customer found for this business.');
+    }
+
+    const url = await createStripeCustomerPortalSession(
+      sub.providerCustomerId,
+      returnUrl ?? 'https://fieldpro.app/subscription',
+      STRIPE_SECRET_KEY.value(),
+    );
+    return { url };
+  },
+);
+
+export const cancelActiveSubscription = onCall(
+  { region: 'us-east1', secrets: [RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, STRIPE_SECRET_KEY] },
+  async (request) => {
+    if (!request.auth || request.auth.token.email_verified !== true) {
+      throw new HttpsError('unauthenticated', 'Verified account required.');
+    }
+    const { businessId } = (request.data ?? {}) as { businessId?: string };
+    if (!businessId) throw new HttpsError('invalid-argument', 'businessId is required.');
+
+    await assertBusinessOwner(businessId, request.auth.uid);
+    const subSnap = await getAdminDb().collection('subscriptions').doc(businessId).get();
+    if (!subSnap.exists) {
+      throw new HttpsError('not-found', 'Subscription record not found.');
+    }
+    const sub = subSnap.data() as SubscriptionRecord;
+
+    if (sub.provider === 'google_play') {
+      return {
+        managedExternally: true,
+        manageUrl: 'https://play.google.com/store/account/subscriptions',
+      };
+    }
+    if (!sub.providerSubscriptionId) {
+      throw new HttpsError('failed-precondition', 'No active paid subscription to cancel.');
+    }
+
+    if (sub.provider === 'razorpay') {
+      await cancelRazorpaySubscription(sub.providerSubscriptionId, true, {
+        keyId: RAZORPAY_KEY_ID.value(),
+        keySecret: RAZORPAY_KEY_SECRET.value(),
+      });
+    } else if (sub.provider === 'stripe') {
+      await cancelStripeSubscription(sub.providerSubscriptionId, true, STRIPE_SECRET_KEY.value());
+    }
+
+    await applySubscriptionEventAtomically({
+      provider: sub.provider === 'none' ? 'stripe' : sub.provider,
+      providerEventId: `owner_cancel_${businessId}_${Date.now()}`,
+      eventType: 'owner.cancel_requested',
+      action: 'canceled',
+      businessId,
+      planId: 'pro',
+      billingInterval: sub.billingInterval,
+      country: sub.country,
+      currency: sub.currency,
+      amountMinor: 0,
+      status: 'canceled',
+      cancelAtPeriodEnd: true,
+      signatureVerified: true,
+      payloadSummary: { requestedByUid: request.auth.uid },
+    });
+
+    return { managedExternally: false, cancelAtPeriodEnd: true };
+  },
+);
+
+export const verifyGooglePlaySubscription = onCall(
+  { region: 'us-east1', secrets: [GOOGLE_PLAY_ACCESS_TOKEN] },
+  async (request) => {
+    if (!request.auth || request.auth.token.email_verified !== true) {
+      throw new HttpsError('unauthenticated', 'Verified account required.');
+    }
+    const { businessId, purchaseToken } = (request.data ?? {}) as {
+      businessId?: string;
+      purchaseToken?: string;
+    };
+    if (!businessId || !purchaseToken) {
+      throw new HttpsError('invalid-argument', 'businessId and purchaseToken are required.');
+    }
+
+    await assertBusinessOwner(businessId, request.auth.uid);
+    const apiResponse = await fetchGooglePlaySubscriptionV2(
+      purchaseToken,
+      GOOGLE_PLAY_ACCESS_TOKEN.value(),
+    );
+
+    const normalized = normalizeGooglePlaySubscriptionV2({
+      purchaseToken,
+      providerEventId: `verify_${purchaseToken.slice(-24)}_${apiResponse.subscriptionState ?? 'unknown'}`,
+      apiResponse,
+      fallbackBusinessId: businessId,
+    });
+    if (!normalized) {
+      throw new HttpsError('failed-precondition', 'Unable to verify Google Play subscription state.');
+    }
+    return applySubscriptionEventAtomically(normalized);
+  },
+);
+
+// ---- Authoritative Payment Webhooks & RTDN ----
+
+export const razorpayWebhook = onRequest(
+  { region: 'us-east1', secrets: [RAZORPAY_WEBHOOK_SECRET] },
+  async (req, res) => {
+    if (req.method !== 'POST') {
+      res.status(405).send('Method Not Allowed');
+      return;
+    }
+    const signature = String(req.headers['x-razorpay-signature'] ?? '');
+    const eventId = String(req.headers['x-razorpay-event-id'] ?? `rzp_${Date.now()}`);
+    const rawBody = req.rawBody ?? Buffer.from(JSON.stringify(req.body ?? {}));
+
+    if (!verifyRazorpayWebhookSignature(rawBody, signature, RAZORPAY_WEBHOOK_SECRET.value())) {
+      res.status(401).json({ error: 'Invalid Razorpay webhook signature' });
+      return;
+    }
+
+    const normalized = normalizeRazorpayWebhookEvent(eventId, req.body as Record<string, unknown>);
+    if (!normalized) {
+      res.status(200).json({ status: 'ignored' });
+      return;
+    }
+
+    const result = await applySubscriptionEventAtomically(normalized);
+    res.status(200).json(result);
+  },
+);
+
+export const stripeWebhook = onRequest(
+  { region: 'us-east1', secrets: [STRIPE_WEBHOOK_SECRET] },
+  async (req, res) => {
+    if (req.method !== 'POST') {
+      res.status(405).send('Method Not Allowed');
+      return;
+    }
+    const signature = String(req.headers['stripe-signature'] ?? '');
+    const rawBody = req.rawBody ?? Buffer.from(JSON.stringify(req.body ?? {}));
+
+    if (
+      !verifyStripeWebhookSignature({
+        rawBody,
+        signatureHeader: signature,
+        webhookSecret: STRIPE_WEBHOOK_SECRET.value(),
+      })
+    ) {
+      res.status(401).json({ error: 'Invalid Stripe webhook signature' });
+      return;
+    }
+
+    const normalized = normalizeStripeWebhookEvent(req.body as Record<string, unknown>);
+    if (!normalized) {
+      res.status(200).json({ status: 'ignored' });
+      return;
+    }
+
+    const result = await applySubscriptionEventAtomically(normalized);
+    res.status(200).json(result);
+  },
+);
+
+export const googlePlayRtdnHandler = onMessagePublished(
+  {
+    region: 'us-east1',
+    topic: 'fieldpro-play-rtdn',
+    secrets: [GOOGLE_PLAY_ACCESS_TOKEN],
+  },
+  async (event) => {
+    const base64Data = event.data.message.data;
+    if (!base64Data) return;
+
+    const rtdn = decodeGooglePlayRtdnMessage(base64Data);
+    const subNote = rtdn.subscriptionNotification;
+    if (!subNote?.purchaseToken) return;
+
+    const apiResponse = await fetchGooglePlaySubscriptionV2(
+      subNote.purchaseToken,
+      GOOGLE_PLAY_ACCESS_TOKEN.value(),
+    );
+    const normalized = normalizeGooglePlaySubscriptionV2({
+      purchaseToken: subNote.purchaseToken,
+      providerEventId: `${event.data.message.messageId}_${subNote.notificationType}`,
+      notificationType: subNote.notificationType,
+      apiResponse,
+    });
+    if (normalized) {
+      await applySubscriptionEventAtomically(normalized);
+    }
+  },
+);
+
+// ---- Firestore Triggers & Scheduled Jobs ----
+
 export const onServiceJobWritten = onDocumentWritten(
   {
     region: 'us-east1',
@@ -144,22 +564,29 @@ export const onServiceJobWritten = onDocumentWritten(
 );
 
 export const dispatchDueReminders = onSchedule(
-  {
-    region: 'us-east1',
-    schedule: 'every 15 minutes',
-  },
+  { region: 'us-east1', schedule: 'every 15 minutes' },
   async () => {
     await dispatchDueRemindersNow(new Date());
   },
 );
 
 export const sweepOverdueInvoices = onSchedule(
-  {
-    region: 'us-east1',
-    schedule: '0 6 * * *',
-    timeZone: 'UTC',
-  },
+  { region: 'us-east1', schedule: '0 6 * * *', timeZone: 'UTC' },
   async () => {
     await sweepOverdueInvoicesNow(new Date());
+  },
+);
+
+export const rolloverMonthlyQuotas = onSchedule(
+  { region: 'us-east1', schedule: '5 0 1 * *', timeZone: 'UTC' },
+  async () => {
+    await rolloverMonthlyUsageCounters(new Date());
+  },
+);
+
+export const expireGracePeriods = onSchedule(
+  { region: 'us-east1', schedule: 'every 60 minutes' },
+  async () => {
+    await expireGracePeriodSubscriptions(new Date());
   },
 );
