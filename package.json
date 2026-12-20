@@ -1,0 +1,25 @@
+{
+  "name": "fieldpro-monorepo",
+  "version": "0.2.0",
+  "private": true,
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "build:packages": "pnpm --filter \"@fieldpro/*\" build",
+    "test:packages": "pnpm --filter \"@fieldpro/*\" test",
+    "typecheck:packages": "pnpm --filter \"@fieldpro/*\" typecheck",
+    "web:dev": "pnpm --filter @fieldpro/web dev",
+    "web:build": "pnpm --filter @fieldpro/web build",
+    "web:lint": "pnpm --filter @fieldpro/web lint",
+    "web:typecheck": "pnpm --filter @fieldpro/web typecheck",
+    "build": "pnpm build:packages && pnpm web:build",
+    "test": "pnpm test:packages",
+    "typecheck": "pnpm typecheck:packages && pnpm web:typecheck"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1"
+  }
+}

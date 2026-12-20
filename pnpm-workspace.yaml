@@ -1,0 +1,7 @@
+packages:
+  - "apps/web"
+  - "backend/functions"
+  - "packages/*"
+
+allowBuilds:
+  esbuild: true

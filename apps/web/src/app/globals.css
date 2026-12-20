@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+:root {
+  --fp-primary: #1d4ed8;
+  --fp-primary-hover: #1e40af;
+  --fp-navy: #0f172a;
+  --fp-accent: #0284c7;
+  --fp-canvas: #f8fafc;
+  --fp-surface: #ffffff;
+  --fp-border: #e2e8f0;
+  --fp-text: #0f172a;
+  --fp-muted: #475569;
+  --fp-status-scheduled: #2563eb;
+  --fp-status-progress: #d97706;
+  --fp-status-completed: #16a34a;
+  --fp-status-overdue: #dc2626;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--fp-canvas);
+    color: var(--fp-text);
+  }
+
+  body {
+    font-family: var(--font-inter), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

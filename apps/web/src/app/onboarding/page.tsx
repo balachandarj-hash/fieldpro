@@ -1,0 +1,358 @@
+'use client';
+
+import React, { useState } from 'react';
+import Link from 'next/link';
+import type { BusinessCategory, CountryCode } from '@fieldpro/shared-models';
+import { defaultCurrencyForCountry, defaultTaxProfileForCountry } from '@fieldpro/business-rules';
+import { onboardingPayloadSchema } from '@fieldpro/validation';
+import { BrandLogo } from '@/components/BrandLogo';
+
+const DEFAULT_SERVICES = [
+  'AC Repair',
+  'Split AC Installation',
+  'Central HVAC Maintenance',
+  'Gas Refill & Leak Check',
+  'AMC Contracts',
+  'Duct Cleaning',
+];
+
+export default function OnboardingPage() {
+  const [step, setStep] = useState(1);
+  const [businessName, setBusinessName] = useState('');
+  const [category, setCategory] = useState<BusinessCategory>('hvac');
+  const [country, setCountry] = useState<CountryCode>('IN');
+  const [businessEmail, setBusinessEmail] = useState('');
+  const [contactNumber, setContactNumber] = useState('');
+  const [line1, setLine1] = useState('');
+  const [city, setCity] = useState('');
+  const [stateRegion, setStateRegion] = useState('');
+  const [postalCode, setPostalCode] = useState('');
+  const [technicianCount, setTechnicianCount] = useState(1);
+  const [servicesOffered, setServicesOffered] = useState<string[]>([
+    'AC Repair',
+    'Gas Refill & Leak Check',
+  ]);
+  const [quotationPrefix, setQuotationPrefix] = useState('QT');
+  const [invoicePrefix, setInvoicePrefix] = useState('INV');
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const [validatedSuccess, setValidatedSuccess] = useState(false);
+
+  const currency = defaultCurrencyForCountry(country);
+  const taxProfile = defaultTaxProfileForCountry(country);
+
+  const toggleService = (service: string) => {
+    setServicesOffered((prev) =>
+      prev.includes(service) ? prev.filter((s) => s !== service) : [...prev, service],
+    );
+  };
+
+  const handleComplete = (e: React.FormEvent) => {
+    e.preventDefault();
+    setValidationError(null);
+    const result = onboardingPayloadSchema.safeParse({
+      businessName,
+      category,
+      country,
+      currency,
+      timezone: country === 'IN' ? 'Asia/Kolkata' : 'America/New_York',
+      businessEmail,
+      contactNumber,
+      address: {
+        line1,
+        city,
+        state: stateRegion,
+        postalCode,
+        country,
+      },
+      technicianCount,
+      servicesOffered,
+      quotationPrefix,
+      invoicePrefix,
+    });
+
+    if (!result.success) {
+      setValidationError(result.error.issues[0]?.message ?? 'Please review all required fields.');
+      return;
+    }
+    setValidatedSuccess(true);
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 px-4 py-10 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-2xl">
+        <div className="flex items-center justify-between">
+          <Link href="/">
+            <BrandLogo />
+          </Link>
+          <span className="text-xs font-semibold text-slate-500">Step {step} of 4</span>
+        </div>
+
+        <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+          <div
+            className="h-full bg-blue-700 transition-all"
+            style={{ width: `${(step / 4) * 100}%` }}
+          />
+        </div>
+
+        <form
+          onSubmit={handleComplete}
+          className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8"
+        >
+          {step === 1 && (
+            <div className="space-y-4">
+              <h1 className="text-2xl font-bold text-slate-900">Tell us about your business</h1>
+              <p className="text-sm text-slate-600">
+                We&apos;ll configure your country, currency ({currency}), and default{' '}
+                {taxProfile.taxLabel} profile automatically.
+              </p>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">Business Name</label>
+                <input
+                  type="text"
+                  required
+                  value={businessName}
+                  onChange={(e) => setBusinessName(e.target.value)}
+                  placeholder="CoolAir HVAC Services"
+                  className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">Category</label>
+                  <select
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value as BusinessCategory)}
+                    className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                  >
+                    <option value="hvac">HVAC Service</option>
+                    <option value="ac_repair">AC Repair</option>
+                    <option value="hvac_install">HVAC Installation</option>
+                    <option value="solar">Solar Installer</option>
+                    <option value="electrical">Electrical</option>
+                    <option value="plumbing">Plumbing</option>
+                    <option value="general_maintenance">General Maintenance</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Country &amp; Currency
+                  </label>
+                  <select
+                    value={country}
+                    onChange={(e) => setCountry(e.target.value as CountryCode)}
+                    className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                  >
+                    <option value="IN">India (INR ₹ • GST)</option>
+                    <option value="US">United States (USD $ • Sales Tax)</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {step === 2 && (
+            <div className="space-y-4">
+              <h1 className="text-2xl font-bold text-slate-900">Contact &amp; business address</h1>
+              <p className="text-sm text-slate-600">
+                Appears automatically on your customer PDF quotations and invoices.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Business Email
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={businessEmail}
+                    onChange={(e) => setBusinessEmail(e.target.value)}
+                    placeholder="billing@coolair.in"
+                    className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Contact Phone
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    value={contactNumber}
+                    onChange={(e) => setContactNumber(e.target.value)}
+                    placeholder={country === 'IN' ? '+91 98400 12345' : '+1 (512) 555-0199'}
+                    className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">Street Address</label>
+                <input
+                  type="text"
+                  required
+                  value={line1}
+                  onChange={(e) => setLine1(e.target.value)}
+                  className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <input
+                  type="text"
+                  required
+                  placeholder="City"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  className="rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                />
+                <input
+                  type="text"
+                  required
+                  placeholder="State"
+                  value={stateRegion}
+                  onChange={(e) => setStateRegion(e.target.value)}
+                  className="rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                />
+                <input
+                  type="text"
+                  required
+                  placeholder={country === 'IN' ? 'PIN Code' : 'ZIP Code'}
+                  value={postalCode}
+                  onChange={(e) => setPostalCode(e.target.value)}
+                  className="rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                />
+              </div>
+            </div>
+          )}
+
+          {step === 3 && (
+            <div className="space-y-4">
+              <h1 className="text-2xl font-bold text-slate-900">Team size &amp; services offered</h1>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Number of Technicians
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={200}
+                  value={technicianCount}
+                  onChange={(e) => setTechnicianCount(Number(e.target.value) || 1)}
+                  className="mt-1 block w-36 rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <p className="text-xs font-semibold text-slate-700">Services Offered</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {DEFAULT_SERVICES.map((svc) => {
+                    const selected = servicesOffered.includes(svc);
+                    return (
+                      <button
+                        key={svc}
+                        type="button"
+                        onClick={() => toggleService(svc)}
+                        className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors ${
+                          selected
+                            ? 'border-blue-700 bg-blue-50 text-blue-800'
+                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {svc}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {step === 4 && (
+            <div className="space-y-4">
+              <h1 className="text-2xl font-bold text-slate-900">Invoice &amp; quotation defaults</h1>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Quotation Prefix
+                  </label>
+                  <input
+                    type="text"
+                    value={quotationPrefix}
+                    onChange={(e) => setQuotationPrefix(e.target.value.toUpperCase())}
+                    className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Invoice Prefix
+                  </label>
+                  <input
+                    type="text"
+                    value={invoicePrefix}
+                    onChange={(e) => setInvoicePrefix(e.target.value.toUpperCase())}
+                    className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-slate-50 p-4 text-xs text-slate-700">
+                <p className="font-semibold text-slate-900">Workspace Provisioning Summary</p>
+                <p className="mt-1">
+                  {businessName || 'Your Business'} • {country} ({currency}) • Default Tax:{' '}
+                  {taxProfile.taxLabel} ({taxProfile.defaultTaxRateBps / 100}%) • Plan: Free
+                </p>
+              </div>
+            </div>
+          )}
+
+          {validationError && (
+            <div
+              role="alert"
+              className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800"
+            >
+              {validationError}
+            </div>
+          )}
+
+          {validatedSuccess && (
+            <div
+              role="status"
+              className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900"
+            >
+              Onboarding payload passed <code>@fieldpro/validation</code>! Server-side workspace
+              provisioning via Cloud Function connects in Phase 3.{' '}
+              <Link href="/dashboard" className="font-semibold underline">
+                Open Workspace →
+              </Link>
+            </div>
+          )}
+
+          <div className="mt-8 flex items-center justify-between border-t border-slate-100 pt-5">
+            <button
+              type="button"
+              disabled={step === 1}
+              onClick={() => setStep((s) => Math.max(1, s - 1))}
+              className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 disabled:opacity-40"
+            >
+              Back
+            </button>
+            {step < 4 ? (
+              <button
+                type="button"
+                onClick={() => setStep((s) => Math.min(4, s + 1))}
+                className="rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"
+              >
+                Continue
+              </button>
+            ) : (
+              <button
+                type="submit"
+                id="onboarding-complete-btn"
+                className="rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"
+              >
+                Launch Workspace
+              </button>
+            )}
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

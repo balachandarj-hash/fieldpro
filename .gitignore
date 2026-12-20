@@ -1,0 +1,42 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Next.js / Web
+apps/web/.next/
+apps/web/out/
+apps/web/build/
+
+# Flutter / Dart / Android
+apps/mobile/.dart_tool/
+apps/mobile/.packages
+apps/mobile/build/
+apps/mobile/android/.gradle/
+apps/mobile/android/local.properties
+apps/mobile/android/key.properties
+*.jks
+*.keystore
+
+# Backend & Shared Packages build outputs
+backend/functions/lib/
+backend/functions/dist/
+packages/*/dist/
+
+# Environment & Secrets (NEVER commit secrets)
+.env
+.env.*
+!.env.example
+*service-account*.json
+*firebase-adminsdk*.json
+google-services.json
+GoogleService-Info.plist
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
+coverage/
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
