@@ -120,6 +120,13 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/invoices/$(invoiceId)).data.businessId == businessId;
     }
 
+    function invoiceBelongsToBusinessAfter(invoiceId, businessId) {
+      return invoiceId is string
+        && invoiceId.size() > 0
+        && existsAfter(/databases/$(database)/documents/invoices/$(invoiceId))
+        && getAfter(/databases/$(database)/documents/invoices/$(invoiceId)).data.businessId == businessId;
+    }
+
     function invoiceMatchesBusinessAndCustomer(invoiceId, businessId, customerId) {
       return invoiceBelongsToBusiness(invoiceId, businessId)
         && get(/databases/$(database)/documents/invoices/$(invoiceId)).data.customerId == customerId;
@@ -130,6 +137,21 @@ service cloud.firestore {
         && techId.size() > 0
         && exists(/databases/$(database)/documents/technicians/$(techId))
         && get(/databases/$(database)/documents/technicians/$(techId)).data.businessId == businessId;
+    }
+
+    function technicianAssignmentConsistent(data, businessId) {
+      return (!('assignedTechnicianId' in data) || data.assignedTechnicianId == null
+          ? (!('assignedTechnicianUid' in data) || data.assignedTechnicianUid == null)
+          : (technicianBelongsToBusiness(data.assignedTechnicianId, businessId)
+            && data.get('assignedTechnicianUid', null)
+              == get(/databases/$(database)/documents/technicians/$(data.assignedTechnicianId)).data.get('uid', null)));
+    }
+
+    function isValidTechnicianJobTransition(fromStatus, toStatus) {
+      return fromStatus == toStatus
+        || (fromStatus == 'scheduled' && (toStatus == 'en_route' || toStatus == 'in_progress'))
+        || (fromStatus == 'en_route' && toStatus == 'in_progress')
+        || (fromStatus == 'in_progress' && toStatus == 'completed');
     }
 
     function areImmutableFieldsUnchanged(fields) {
@@ -562,10 +584,10 @@ service cloud.firestore {
         && isNonEmptyString(data.customerNameSnapshot, 120)
         && (data.currency == 'INR' || data.currency == 'USD')
         && isValidLineItemList10(data.lineItems)
-        && data.subtotalMinor is int && data.subtotalMinor >= 0
-        && data.discountMinor is int && data.discountMinor >= 0
-        && data.taxTotalMinor is int && data.taxTotalMinor >= 0
-        && data.grandTotalMinor is int && data.grandTotalMinor >= 0
+        && data.subtotalMinor is int && data.subtotalMinor >= 0 && data.subtotalMinor <= 10000000000
+        && data.discountMinor is int && data.discountMinor >= 0 && data.discountMinor <= 10000000000
+        && data.taxTotalMinor is int && data.taxTotalMinor >= 0 && data.taxTotalMinor <= 10000000000
+        && data.grandTotalMinor is int && data.grandTotalMinor >= 0 && data.grandTotalMinor <= 10000000000
         && data.status in ['draft', 'sent', 'approved', 'rejected', 'expired', 'converted']
         && isNonEmptyString(data.validUntil, 40)
         && (!('jobId' in data) || isOptionalString(data.jobId, 128))
@@ -599,12 +621,12 @@ service cloud.firestore {
         && isNonEmptyString(data.customerNameSnapshot, 120)
         && (data.currency == 'INR' || data.currency == 'USD')
         && isValidLineItemList10(data.lineItems)
-        && data.subtotalMinor is int && data.subtotalMinor >= 0
-        && data.discountMinor is int && data.discountMinor >= 0
-        && data.taxTotalMinor is int && data.taxTotalMinor >= 0
-        && data.grandTotalMinor is int && data.grandTotalMinor >= 0
-        && data.amountPaidMinor is int && data.amountPaidMinor >= 0
-        && data.amountDueMinor is int && data.amountDueMinor >= 0
+        && data.subtotalMinor is int && data.subtotalMinor >= 0 && data.subtotalMinor <= 10000000000
+        && data.discountMinor is int && data.discountMinor >= 0 && data.discountMinor <= 10000000000
+        && data.taxTotalMinor is int && data.taxTotalMinor >= 0 && data.taxTotalMinor <= 10000000000
+        && data.grandTotalMinor is int && data.grandTotalMinor >= 0 && data.grandTotalMinor <= 10000000000
+        && data.amountPaidMinor is int && data.amountPaidMinor >= 0 && data.amountPaidMinor <= 10000000000
+        && data.amountDueMinor is int && data.amountDueMinor >= 0 && data.amountDueMinor <= 10000000000
         && data.status in ['draft', 'sent', 'partially_paid', 'paid', 'overdue', 'void']
         && isNonEmptyString(data.issuedAt, 40)
         && isNonEmptyString(data.dueAt, 40)
@@ -633,7 +655,7 @@ service cloud.firestore {
         && isNonEmptyString(data.invoiceId, 128)
         && isNonEmptyString(data.customerId, 128)
         && (data.currency == 'INR' || data.currency == 'USD')
-        && data.amountMinor is int && data.amountMinor > 0
+        && data.amountMinor is int && data.amountMinor > 0 && data.amountMinor <= 10000000000
         && data.method in ['cash', 'upi', 'bank_transfer', 'card', 'check', 'other']
         && (!('referenceNumber' in data) || isOptionalString(data.referenceNumber, 80))
         && (!('notes' in data) || isOptionalString(data.notes, 500))
@@ -710,6 +732,70 @@ service cloud.firestore {
         && isNonEmptyString(data.createdAt, 40);
     }
 
+    function businessCurrencyMatches(businessId, currency) {
+      return isActiveBusiness(businessId)
+        && get(/databases/$(database)/documents/businesses/$(businessId)).data.currency == currency;
+    }
+
+    function isValidRegionalPrice(r, expectedCountry, expectedCurrency, tier) {
+      return r is map
+        && r.keys().hasAll(['country', 'currency', 'monthlyMinor', 'annualMinor'])
+        && r.keys().hasOnly([
+          'country', 'currency', 'monthlyMinor', 'annualMinor',
+          'razorpayMonthlyPlanId', 'razorpayAnnualPlanId',
+          'stripeMonthlyPriceId', 'stripeAnnualPriceId',
+          'googlePlayMonthlyProductId', 'googlePlayAnnualProductId'
+        ])
+        && r.country == expectedCountry
+        && r.currency == expectedCurrency
+        && r.monthlyMinor is int
+        && r.annualMinor is int
+        && ((tier == 'free' && r.monthlyMinor == 0 && r.annualMinor == 0)
+          || (tier == 'pro' && r.monthlyMinor > 0 && r.annualMinor > 0))
+        && (!('razorpayMonthlyPlanId' in r) || isOptionalString(r.razorpayMonthlyPlanId, 128))
+        && (!('razorpayAnnualPlanId' in r) || isOptionalString(r.razorpayAnnualPlanId, 128))
+        && (!('stripeMonthlyPriceId' in r) || isOptionalString(r.stripeMonthlyPriceId, 128))
+        && (!('stripeAnnualPriceId' in r) || isOptionalString(r.stripeAnnualPriceId, 128))
+        && (!('googlePlayMonthlyProductId' in r) || isOptionalString(r.googlePlayMonthlyProductId, 128))
+        && (!('googlePlayAnnualProductId' in r) || isOptionalString(r.googlePlayAnnualProductId, 128));
+    }
+
+    function isValidPlanTierMap(plan, expectedTier) {
+      return plan is map
+        && plan.keys().hasAll(['planId', 'displayName', 'tagline', 'trialDays', 'entitlements', 'pricing'])
+        && plan.keys().hasOnly(['planId', 'displayName', 'tagline', 'trialDays', 'entitlements', 'pricing'])
+        && plan.planId == expectedTier
+        && isNonEmptyString(plan.displayName, 40)
+        && isNonEmptyString(plan.tagline, 200)
+        && plan.trialDays is int && plan.trialDays >= 0 && plan.trialDays <= 60
+        && plan.entitlements is map
+        && plan.entitlements.keys().hasAll([
+          'planId', 'maxCustomers', 'maxMonthlyJobs', 'maxMonthlyQuotations',
+          'maxMonthlyInvoices', 'maxTechnicians', 'customBranding',
+          'advancedReminders', 'detailedReports', 'extendedBackup'
+        ])
+        && plan.entitlements.keys().hasOnly([
+          'planId', 'maxCustomers', 'maxMonthlyJobs', 'maxMonthlyQuotations',
+          'maxMonthlyInvoices', 'maxTechnicians', 'customBranding',
+          'advancedReminders', 'detailedReports', 'extendedBackup'
+        ])
+        && plan.entitlements.planId == expectedTier
+        && plan.entitlements.maxCustomers is int && plan.entitlements.maxCustomers >= 1
+        && plan.entitlements.maxMonthlyJobs is int && plan.entitlements.maxMonthlyJobs >= 1
+        && plan.entitlements.maxMonthlyQuotations is int && plan.entitlements.maxMonthlyQuotations >= 1
+        && plan.entitlements.maxMonthlyInvoices is int && plan.entitlements.maxMonthlyInvoices >= 1
+        && plan.entitlements.maxTechnicians is int && plan.entitlements.maxTechnicians >= 1
+        && plan.entitlements.customBranding is bool
+        && plan.entitlements.advancedReminders is bool
+        && plan.entitlements.detailedReports is bool
+        && plan.entitlements.extendedBackup is bool
+        && plan.pricing is map
+        && plan.pricing.keys().hasAll(['IN', 'US'])
+        && plan.pricing.keys().hasOnly(['IN', 'US'])
+        && isValidRegionalPrice(plan.pricing.IN, 'IN', 'INR', expectedTier)
+        && isValidRegionalPrice(plan.pricing.US, 'US', 'USD', expectedTier);
+    }
+
     function isValidPlatformConfig(configId, data) {
       return (configId == 'feature_flags'
           && data.keys().hasAll(['aiSupportEnabled', 'referralsEnabled', 'tamilBetaEnabled', 'updatedAt'])
@@ -722,8 +808,8 @@ service cloud.firestore {
         || (configId == 'plans'
           && data.keys().hasAll(['free', 'pro', 'updatedAt'])
           && data.keys().hasOnly(['free', 'pro', 'updatedAt'])
-          && data.free is map && data.free.keys().size() <= 15
-          && data.pro is map && data.pro.keys().size() <= 15
+          && isValidPlanTierMap(data.free, 'free')
+          && isValidPlanTierMap(data.pro, 'pro')
           && isNonEmptyString(data.updatedAt, 40));
     }
 
@@ -758,7 +844,9 @@ service cloud.firestore {
         && isValidBusinessBase(request.resource.data)
         && (resource.data.entitlements.customBranding == true
           || !('logoStoragePath' in request.resource.data.documentSettings)
-          || request.resource.data.documentSettings.logoStoragePath == null)
+          || request.resource.data.documentSettings.logoStoragePath == null
+          || request.resource.data.documentSettings.get('logoStoragePath', null)
+            == resource.data.documentSettings.get('logoStoragePath', null))
         && areImmutableFieldsUnchanged([
           'businessId', 'ownerUid', 'country', 'currency', 'entitlements', 'usage',
           'referralCode', 'referredByCode', 'acquisitionSource',
@@ -823,6 +911,7 @@ service cloud.firestore {
               || request.resource.data.uid == null
               || isUidActiveMember(request.resource.data.uid, request.resource.data.businessId)))
           || (isVerifiedUser()
+            && request.resource.data.isActive == true
             && request.resource.data.get('uid', '') == request.auth.uid
             && request.resource.data.email == request.auth.token.email
             && !exists(/databases/$(database)/documents/businesses/$(request.resource.data.businessId))
@@ -831,6 +920,9 @@ service cloud.firestore {
       allow update: if isBusinessManager(resource.data.businessId)
         && isActiveBusiness(resource.data.businessId)
         && isValidTechnician(request.resource.data)
+        && (resource.data.isActive == true
+          || request.resource.data.isActive == false
+          || hasTechnicianSeatAvailable(resource.data.businessId))
         && (!('uid' in request.resource.data)
           || request.resource.data.uid == null
           || isUidActiveMember(request.resource.data.uid, resource.data.businessId))
@@ -855,9 +947,7 @@ service cloud.firestore {
         && request.resource.data.createdByUid == request.auth.uid
         && isValidJob(request.resource.data)
         && customerBelongsToBusiness(request.resource.data.customerId, request.resource.data.businessId)
-        && (!('assignedTechnicianId' in request.resource.data)
-          || request.resource.data.assignedTechnicianId == null
-          || technicianBelongsToBusiness(request.resource.data.assignedTechnicianId, request.resource.data.businessId))
+        && technicianAssignmentConsistent(request.resource.data, request.resource.data.businessId)
         && (!('assignedTechnicianUid' in request.resource.data)
           || request.resource.data.assignedTechnicianUid == null
           || isUidActiveMember(request.resource.data.assignedTechnicianUid, request.resource.data.businessId))
@@ -871,9 +961,7 @@ service cloud.firestore {
         && isValidJob(request.resource.data)
         && areImmutableFieldsUnchanged(['jobId', 'businessId', 'jobNumber', 'customerId', 'createdByUid', 'createdAt'])
         && ((isBusinessManager(resource.data.businessId)
-            && (!('assignedTechnicianId' in request.resource.data)
-              || request.resource.data.assignedTechnicianId == null
-              || technicianBelongsToBusiness(request.resource.data.assignedTechnicianId, resource.data.businessId))
+            && technicianAssignmentConsistent(request.resource.data, resource.data.businessId)
             && (!('assignedTechnicianUid' in request.resource.data)
               || request.resource.data.assignedTechnicianUid == null
               || isUidActiveMember(request.resource.data.assignedTechnicianUid, resource.data.businessId))
@@ -886,7 +974,7 @@ service cloud.firestore {
           || (isBusinessTechnician(resource.data.businessId)
             && resource.data.get('assignedTechnicianUid', '') == request.auth.uid
             && resource.data.status in ['scheduled', 'en_route', 'in_progress']
-            && request.resource.data.status in ['scheduled', 'en_route', 'in_progress', 'completed']
+            && isValidTechnicianJobTransition(resource.data.status, request.resource.data.status)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'status', 'startedAt', 'completedAt', 'checklist',
               'beforePhotos', 'afterPhotos', 'technicianNotes', 'updatedAt'
@@ -897,7 +985,7 @@ service cloud.firestore {
     match /quotations/{quotationId} {
       allow get, list: if isAdmin() || isBusinessManager(resource.data.businessId);
       allow create: if isBusinessManager(request.resource.data.businessId)
-        && isActiveBusiness(request.resource.data.businessId)
+        && businessCurrencyMatches(request.resource.data.businessId, request.resource.data.currency)
         && request.resource.data.quotationId == quotationId
         && request.resource.data.createdByUid == request.auth.uid
         && request.resource.data.status in ['draft', 'sent']
@@ -914,16 +1002,18 @@ service cloud.firestore {
           'quotationId', 'businessId', 'quotationNumber', 'customerId',
           'jobId', 'currency', 'createdByUid', 'createdAt'
         ])
+        && (resource.data.get('convertedInvoiceId', null) == null
+          || request.resource.data.get('convertedInvoiceId', null) == resource.data.get('convertedInvoiceId', null))
         && (!('convertedInvoiceId' in request.resource.data)
           || request.resource.data.convertedInvoiceId == null
-          || invoiceBelongsToBusiness(request.resource.data.convertedInvoiceId, resource.data.businessId));
+          || invoiceBelongsToBusinessAfter(request.resource.data.convertedInvoiceId, resource.data.businessId));
       allow delete: if false;
     }
 
     match /invoices/{invoiceId} {
       allow get, list: if isAdmin() || isBusinessManager(resource.data.businessId);
       allow create: if isBusinessManager(request.resource.data.businessId)
-        && isActiveBusiness(request.resource.data.businessId)
+        && businessCurrencyMatches(request.resource.data.businessId, request.resource.data.currency)
         && request.resource.data.invoiceId == invoiceId
         && request.resource.data.createdByUid == request.auth.uid
         && isValidInvoice(request.resource.data)
@@ -947,7 +1037,7 @@ service cloud.firestore {
     match /payments/{paymentId} {
       allow get, list: if isAdmin() || isBusinessManager(resource.data.businessId);
       allow create: if isBusinessManager(request.resource.data.businessId)
-        && isActiveBusiness(request.resource.data.businessId)
+        && businessCurrencyMatches(request.resource.data.businessId, request.resource.data.currency)
         && request.resource.data.paymentId == paymentId
         && request.resource.data.recordedByUid == request.auth.uid
         && isValidPayment(request.resource.data)
@@ -955,7 +1045,10 @@ service cloud.firestore {
           request.resource.data.invoiceId,
           request.resource.data.businessId,
           request.resource.data.customerId
-        );
+        )
+        && get(/databases/$(database)/documents/invoices/$(request.resource.data.invoiceId)).data.currency == request.resource.data.currency
+        && get(/databases/$(database)/documents/invoices/$(request.resource.data.invoiceId)).data.status in ['sent', 'partially_paid', 'overdue']
+        && request.resource.data.amountMinor <= get(/databases/$(database)/documents/invoices/$(request.resource.data.invoiceId)).data.amountDueMinor;
       allow update, delete: if false;
     }
 
@@ -1038,14 +1131,14 @@ service cloud.firestore {
             && isActiveMember(get(/databases/$(database)/documents/support_conversations/$(conversationId)).data.businessId)
             && (get(/databases/$(database)/documents/support_conversations/$(conversationId)).data.userUid == request.auth.uid
               || isBusinessManager(get(/databases/$(database)/documents/support_conversations/$(conversationId)).data.businessId)));
-        allow create: if exists(/databases/$(database)/documents/support_conversations/$(conversationId))
+        allow create: if existsAfter(/databases/$(database)/documents/support_conversations/$(conversationId))
           && isValidSupportMessage(request.resource.data)
           && request.resource.data.messageId == messageId
-          && get(/databases/$(database)/documents/support_conversations/$(conversationId)).data.status in ['ai_active', 'escalated_open', 'in_review']
           && ((isAdmin() && request.resource.data.sender == 'support_agent' && request.resource.data.authorUid == request.auth.uid)
-            || (isActiveMember(get(/databases/$(database)/documents/support_conversations/$(conversationId)).data.businessId)
-              && isActiveBusiness(get(/databases/$(database)/documents/support_conversations/$(conversationId)).data.businessId)
-              && get(/databases/$(database)/documents/support_conversations/$(conversationId)).data.userUid == request.auth.uid
+            || (getAfter(/databases/$(database)/documents/support_conversations/$(conversationId)).data.status in ['ai_active', 'escalated_open', 'in_review']
+              && isActiveMember(getAfter(/databases/$(database)/documents/support_conversations/$(conversationId)).data.businessId)
+              && isActiveBusiness(getAfter(/databases/$(database)/documents/support_conversations/$(conversationId)).data.businessId)
+              && getAfter(/databases/$(database)/documents/support_conversations/$(conversationId)).data.userUid == request.auth.uid
               && request.resource.data.sender == 'user'
               && request.resource.data.authorUid == request.auth.uid
               && request.resource.data.citations.size() == 0));

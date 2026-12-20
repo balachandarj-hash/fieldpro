@@ -50,6 +50,7 @@ import {
   updatePlatformPlansConfig,
   updateSupportTicketAdmin,
 } from './admin/admin_service.js';
+import { initiateWorkspaceDeletion } from './services/compliance.js';
 
 // ---- Secret Manager Definitions (NEVER hardcoded or shipped to clients) ----
 const RAZORPAY_KEY_ID = defineSecret('RAZORPAY_KEY_ID');
@@ -782,3 +783,34 @@ export const rollupDailyPlatformMetrics = onSchedule(
     await rollupPlatformMetricsSnapshot(true);
   },
 );
+
+// ---- DPDP / CCPA Compliance (Phase 9) ----
+
+export const requestWorkspaceDeletion = onCall({ region: 'us-east1' }, async (request) => {
+  if (!request.auth || request.auth.token.email_verified !== true) {
+    throw new HttpsError('unauthenticated', 'Verified Business Owner account required.');
+  }
+  const { businessId, confirmationPhrase, reason } = (request.data ?? {}) as {
+    businessId?: string;
+    confirmationPhrase?: string;
+    reason?: string;
+  };
+  if (!businessId || !confirmationPhrase) {
+    throw new HttpsError('invalid-argument', 'businessId and confirmationPhrase are required.');
+  }
+  await assertBusinessOwner(businessId, request.auth.uid);
+  try {
+    return await initiateWorkspaceDeletion({
+      businessId,
+      ownerUid: request.auth.uid,
+      confirmationPhrase,
+      reason,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Deletion request failed';
+    if (msg.startsWith('PERMISSION_DENIED')) {
+      throw new HttpsError('permission-denied', msg);
+    }
+    throw new HttpsError('invalid-argument', msg);
+  }
+});

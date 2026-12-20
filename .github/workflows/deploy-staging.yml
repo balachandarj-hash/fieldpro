@@ -1,0 +1,68 @@
+name: Deploy Web to Staging (Cloud Run)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'apps/web/**'
+      - 'packages/**'
+      - '.github/workflows/deploy-staging.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-staging-web
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  verify-and-deploy-staging:
+    name: Verify & Auto-Deploy Web to Staging
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile || pnpm install
+
+      - name: Run unit tests & strict typecheck
+        run: pnpm test && pnpm typecheck
+
+      - name: Build production Web bundle
+        run: pnpm web:build
+
+      - name: Authenticate to Google Cloud via Workload Identity Federation
+        if: ${{ vars.GCP_STAGING_PROJECT_ID != '' && vars.GCP_WIF_PROVIDER != '' }}
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_STAGING_DEPLOYER_SA }}
+
+      - name: Deploy Next.js Web app to Cloud Run Staging
+        if: ${{ vars.GCP_STAGING_PROJECT_ID != '' && vars.GCP_WIF_PROVIDER != '' }}
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: fieldpro-web-staging
+          region: us-east1
+          source: ./apps/web
+          flags: >-
+            --allow-unauthenticated
+            --min-instances=0
+            --max-instances=3
+            --set-env-vars=NEXT_PUBLIC_APP_ENV=staging

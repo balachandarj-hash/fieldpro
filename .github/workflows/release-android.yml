@@ -1,0 +1,79 @@
+name: Release Android App Bundle (Approval Required)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Android release version (e.g. 1.0.0)'
+        required: true
+        type: string
+      track:
+        description: 'Google Play track'
+        required: true
+        default: internal
+        type: choice
+        options:
+          - internal
+          - alpha
+          - beta
+          - production
+
+concurrency:
+  group: release-android
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify-flutter:
+    name: Static Analysis & Flutter Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Install packages & verify
+        working-directory: apps/mobile
+        run: |
+          flutter pub get
+          flutter analyze --fatal-infos
+          flutter test
+
+  build-release-aab:
+    name: Build Signed Android App Bundle (Requires Manual Approval)
+    needs: verify-flutter
+    runs-on: ubuntu-latest
+    environment: android-release
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Build Android App Bundle (.aab)
+        working-directory: apps/mobile
+        run: |
+          flutter pub get
+          flutter build appbundle --release --build-name=${{ inputs.version_name }}
+
+      - name: Upload AAB Artifact for Staged Play Console Rollout
+        uses: actions/upload-artifact@v4
+        with:
+          name: fieldpro-android-${{ inputs.version_name }}-${{ inputs.track }}
+          path: apps/mobile/build/app/outputs/bundle/release/app-release.aab
+          retention-days: 30

@@ -1,8 +1,8 @@
 # FieldPro — Implementation Status Tracker
 
 **Last Updated**: 2026-12-20  
-**Current Phase**: Phase 8 — Platform Owner Admin Dashboard & Analytics  
-**Status**: **PHASE 8 COMPLETED & VERIFIED** — Awaiting approval to start **Phase 9: Automated Testing, Security Validation & Staging Hardening**.
+**Current Phase**: Phase 9 — Automated Testing, Security Validation & Staging Hardening  
+**Status**: **PHASE 9 COMPLETED & VERIFIED** — Awaiting approval to start **Phase 10: Production Launch & Cloud Run Live Deployment**.
 
 ---
 
@@ -17,24 +17,24 @@
 | **Phase 5** | Shared cloud synchronization, offline mode & notifications | **Completed** | Backend FCM + triggers + schedulers, Web compressed photo uploads + `/notifications`, Android offline photo queue & channels |
 | **Phase 6** | Freemium subscription engine & payment integrations | **Completed** | Central Entitlement Engine + Razorpay (IN), Stripe (US), Google Play Billing + RTDN adapters + Secret Manager bindings |
 | **Phase 7** | AI support & marketing automation | **Completed** | Official Help KB + Gemini grounded support gateway + 5-category escalation + all 10 responsive email templates + consent/unsubscribe + Web `/support` & Android Support |
-| **Phase 8** | Admin dashboard & analytics | **Completed & Verified** | Super-admin RBAC backend (`admin_service.ts`, daily rollup scheduler, audit logging) + live Web `/admin` console (MRR, IN/US revenue, tenant/sub lookup, payment events, escalated tickets, zero-deploy pricing & feature flags, system notices) |
-| **Phase 9** | Automated testing, security validation & staging deployment | **Next (Pending Approval)** | Rules hardening (Pass 4 auditor `>= 4/5`), E2E funnel specs, DPDP/CCPA data export & workspace deletion, staging/prod approval workflows, backup runbook |
-| **Phase 10** | Production launch | Not Started | Cloud Run deployment (`us-east1`), Firebase Auth domain authorization, live URL verification, launch checklist |
+| **Phase 8** | Admin dashboard & analytics | **Completed** | Super-admin RBAC backend (`admin_service.ts`, daily rollup scheduler, audit logging) + live Web `/admin` console (MRR, IN/US revenue, tenant/sub lookup, payment events, escalated tickets, zero-deploy pricing & feature flags, system notices) |
+| **Phase 9** | Automated testing, security validation & staging deployment | **Completed & Verified** | Hardened `firestore.rules` audited **4/5 (Pass 5)** and released live (`c4ca0dd0-32a6-448b-9698-b3817e9b7d75`), Firebase App Check, DPDP/CCPA JSON Export & Workspace Deletion, E2E purchase-funnel integration tests, Staging/Production/Android CI/CD workflows, Backup & DR runbook |
+| **Phase 10** | Production launch | **Next (Pending Approval)** | Cloud Run deployment (`us-east1`), Firebase Auth domain authorization, live URL smoke test, launch checklist |
 
 ---
 
-## Phase 8 Completed Deliverables & Verification Results
+## Phase 9 Completed Deliverables & Verification Results
 
-- **Super Admin Analytics & Operations Engine (`backend/functions/src/admin/admin_service.ts`)**:
-  - Strict `assertSuperAdminAuth` verifier enforcing `email_verified === true` and verified Super Admin identity (`ecopower2026@gmail.com` or `super_admin` custom claim).
-  - Pure deterministic `computePlatformKpis` engine computing Total/Active Businesses, Verified Users, Free vs. Pro split, India (`INR`) & US (`USD`) MRR (normalizing annual plans `/ 12`), 30d revenue by country, payment failures, cancellations, Pro retention %, acquisition sources, aggregate product usage, support queue breakdown, and system health.
-  - Runtime pricing validator (`validatePlanConfigUpdate`) and admin operations writing immutable `audit_logs` on every mutation (`updatePlatformPlansConfig`, `updatePlatformFeatureFlags`, `updateSupportTicketAdmin`, `broadcastSystemNotification`).
-- **Cloud Functions Admin Endpoints (`backend/functions/src/index.ts`)**:
-  - Exported `getAdminDashboardSnapshot`, `adminUpdatePlanConfig`, `adminUpdateFeatureFlags`, `adminRespondSupportTicket`, `adminBroadcastNotification`, and daily UTC scheduler `rollupDailyPlatformMetrics` (`0 2 * * *`).
-- **Live Web Owner Admin Console (`apps/web/src/lib/admin-service.ts`, `apps/web/src/app/(dashboard)/admin/page.tsx`)**:
-  - Explicit 403 Super-Admin guard (independently enforced by `firestore.rules` and Cloud Functions).
-  - 5-tab console: **Overview & KPIs**, **Businesses & Subscriptions Search**, **Payment Events & Audit Logs**, **Support Ticket Workbench** (live thread + `support_agent` replies), and **Zero-Deploy Pricing, Feature Flags & System Broadcasts**.
-  - Updated `DashboardShell` to hide the Owner Admin nav entry from non-admin users and render live `maintenanceBanner` notices from `platform_config/feature_flags`.
+- **Firestore Security Rules Final Hardening & Live Release**:
+  - Fixed all 6 findings from Pass 4 audit (batch-safe `existsAfter`/`getAfter` for atomic quotation-to-invoice conversion and support thread creation, Super Admin closing replies on resolved/closed tickets, downgraded tenant logo preservation, monetary minor-unit upper bounds + payment invoice status/balance guard + immutable `convertedInvoiceId`, technician reactivation seat check, cross-doc currency verification, nested `platform_config/plans` validator, consistent job technician assignment, and forward technician transitions).
+  - Independent Pass 5 audit scored **4/5** (0 critical, 0 major, 0 moderate) and released live to `projects/omega-hydra-m3x0l/releases/cloud.firestore/fieldpro-db` (`rulesetName: c4ca0dd0-32a6-448b-9698-b3817e9b7d75`).
+- **Firebase App Check & DPDP / CCPA Compliance**:
+  - Wired optional browser-side `ReCaptchaEnterpriseProvider` App Check initialization in `apps/web/src/lib/firebase.ts`.
+  - Built self-service JSON Workspace Export (`apps/web/src/lib/compliance-service.ts`) and audited Workspace Deletion Request (`backend/functions/src/services/compliance.ts` + `requestWorkspaceDeletion` callable) with 14-day cooling-off window in `/settings`.
+- **Automated E2E Funnel & CI/CD Approval Workflows**:
+  - Added end-to-end automated customer funnel integration test (`backend/functions/src/e2e/purchase_funnel.test.ts`) and Playwright Web E2E scenario spec (`apps/web/e2e/funnel.spec.ts`).
+  - Created `.github/workflows/deploy-staging.yml` (auto-deploy Web on `main`), `.github/workflows/deploy-production.yml` (manual approval gate), `.github/workflows/release-android.yml` (manual approval gate for signed `.aab`), `documentation/deployment/BACKUP_AND_RECOVERY_RUNBOOK.md`, and `documentation/testing/QA_AND_SECURITY_VALIDATION.md`.
 - **Verification**:
-  - `pnpm test` — **28/28 unit tests passed** (10 shared packages + 18 Cloud Functions including `admin_service.test.ts`).
+  - `pnpm test` — **29/29 unit & E2E integration tests passed** (10 shared packages + 19 Cloud Functions).
   - `pnpm typecheck && pnpm functions:build && pnpm web:build` — **0 errors, 26/26 Web routes built**.
+  - `flutter analyze --fatal-infos && flutter test` — **0 issues, 9/9 Android tests passed**.

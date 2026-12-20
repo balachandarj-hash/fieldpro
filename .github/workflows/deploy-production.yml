@@ -1,0 +1,86 @@
+name: Deploy Production (Approval Required)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Semantic release tag (e.g. v1.0.0)'
+        required: true
+        type: string
+      deploy_functions:
+        description: 'Deploy Firebase Cloud Functions alongside Web?'
+        required: false
+        default: true
+        type: boolean
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  pre-release-gates:
+    name: Mandatory Security, Test & Build Gates
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile || pnpm install
+
+      - name: Run all unit tests (Shared Models, Rules, Payments, AI, Admin)
+        run: pnpm test
+
+      - name: Run strict TypeScript typecheck
+        run: pnpm typecheck
+
+      - name: Build Cloud Functions & Web app
+        run: pnpm functions:build && pnpm web:build
+
+      - name: Verify no secret keys are hardcoded in frontend
+        run: |
+          ! grep -rnE "(rzp_live_|sk_live_|whsec_|AIzaSy[A-Za-z0-9_-]{33}.*GEMINI)" apps/web/src/
+
+  deploy-production:
+    name: Production Deployment (Requires Manual Reviewer Approval)
+    needs: pre-release-gates
+    runs-on: ubuntu-latest
+    # Configure required reviewers on the "production" GitHub Environment.
+    # Secrets remain in Google Cloud Secret Manager; CI/AI never overwrite production secrets.
+    environment: production
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud via WIF
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_PROD_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_PROD_DEPLOYER_SA }}
+
+      - name: Deploy Next.js Web app to Cloud Run Production
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: fieldpro-web
+          region: us-east1
+          source: ./apps/web
+          flags: >-
+            --allow-unauthenticated
+            --min-instances=1
+            --max-instances=20
+            --set-env-vars=NEXT_PUBLIC_APP_ENV=production,RELEASE_TAG=${{ inputs.release_tag }}

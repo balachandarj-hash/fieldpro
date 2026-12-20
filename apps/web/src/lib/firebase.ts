@@ -1,4 +1,5 @@
 import { getApps, initializeApp, type FirebaseApp } from 'firebase/app';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 import { getAuth, type Auth } from 'firebase/auth';
 import { getFirestore, type Firestore } from 'firebase/firestore';
 import { getStorage, type FirebaseStorage } from 'firebase/storage';
@@ -8,10 +9,22 @@ let cachedApp: FirebaseApp | null = null;
 let cachedAuth: Auth | null = null;
 let cachedDb: Firestore | null = null;
 let cachedStorage: FirebaseStorage | null = null;
+let appCheckInitialized = false;
 
 export function getFirebaseApp(): FirebaseApp {
-  if (cachedApp) return cachedApp;
-  cachedApp = getApps().length > 0 ? getApps()[0]! : initializeApp(firebaseConfig);
+  if (!cachedApp) {
+    cachedApp = getApps().length > 0 ? getApps()[0]! : initializeApp(firebaseConfig);
+  }
+  if (typeof window !== 'undefined' && !appCheckInitialized) {
+    const siteKey = process.env.NEXT_PUBLIC_RECAPTCHA_ENTERPRISE_SITE_KEY;
+    if (siteKey && siteKey.trim().length > 0) {
+      initializeAppCheck(cachedApp, {
+        provider: new ReCaptchaEnterpriseProvider(siteKey.trim()),
+        isTokenAutoRefreshEnabled: true,
+      });
+    }
+    appCheckInitialized = true;
+  }
   return cachedApp;
 }
 

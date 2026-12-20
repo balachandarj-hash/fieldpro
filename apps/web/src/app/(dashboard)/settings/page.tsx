@@ -1,12 +1,17 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { Download, Trash2 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { updateBusinessSettings } from '@/lib/fsm-service';
+import {
+  exportWorkspaceDataJson,
+  requestWorkspaceDeletionClient,
+} from '@/lib/compliance-service';
 import { WorkspaceGate } from '@/components/WorkspaceGate';
 
 export default function SettingsPage() {
-  const { activeBusiness } = useAuth();
+  const { activeBusiness, membership } = useAuth();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -19,6 +24,12 @@ export default function SettingsPage() {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [deletePhrase, setDeletePhrase] = useState('');
+  const [deleteReason, setDeleteReason] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [complianceMsg, setComplianceMsg] = useState<string | null>(null);
+  const [complianceErr, setComplianceErr] = useState<string | null>(null);
 
   useEffect(() => {
     if (!activeBusiness) return;
@@ -197,6 +208,126 @@ export default function SettingsPage() {
             </button>
           </div>
         </form>
+
+        {/* Privacy, Data Portability & Workspace Deletion (DPDP / CCPA) */}
+        <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">
+              Data Portability & Privacy Controls (DPDP / CCPA)
+            </h2>
+            <p className="mt-1 text-xs text-slate-600">
+              Download a full JSON archive of your workspace records at any time, or initiate an
+              audited workspace deletion request with a 14-day recovery window.
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-3 rounded-xl bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-semibold text-slate-900">Export All Workspace Data</p>
+              <p className="text-xs text-slate-500">
+                Includes business profile, customers, technicians, jobs, quotations, invoices,
+                payments, and reminders in JSON format.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={exporting || !activeBusiness}
+              onClick={async () => {
+                if (!activeBusiness) return;
+                setExporting(true);
+                setComplianceErr(null);
+                setComplianceMsg(null);
+                try {
+                  const bundle = await exportWorkspaceDataJson(activeBusiness);
+                  setComplianceMsg(
+                    `Exported ${bundle.collections.customers.length} customers, ${bundle.collections.jobs.length} jobs, and ${bundle.collections.invoices.length} invoices to JSON.`,
+                  );
+                } catch (err) {
+                  setComplianceErr(err instanceof Error ? err.message : 'Export failed.');
+                } finally {
+                  setExporting(false);
+                }
+              }}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+            >
+              <Download className="h-4 w-4" />
+              {exporting ? 'Exporting...' : 'Download JSON Export'}
+            </button>
+          </div>
+
+          {membership?.role === 'business_owner' && activeBusiness && (
+            <div className="space-y-3 rounded-xl border border-red-200 bg-red-50/40 p-4">
+              <div className="flex items-center gap-2 text-sm font-semibold text-red-800">
+                <Trash2 className="h-4 w-4" />
+                Request Workspace Deletion
+              </div>
+              <p className="text-xs text-red-700">
+                Transitions this workspace to <code className="font-mono">pending_deletion</code>,
+                stops new operational writes, schedules active subscriptions to cancel at period
+                end, and purges operational data after 14 days (statutory GST/tax receipts retained
+                as required by law).
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <input
+                  type="text"
+                  value={deletePhrase}
+                  onChange={(e) => setDeletePhrase(e.target.value)}
+                  placeholder={`Type: DELETE ${activeBusiness.businessId}`}
+                  className="rounded-xl border border-red-300 bg-white px-3 py-2 font-mono text-xs"
+                />
+                <input
+                  type="text"
+                  value={deleteReason}
+                  onChange={(e) => setDeleteReason(e.target.value)}
+                  placeholder="Optional reason..."
+                  className="rounded-xl border border-red-300 bg-white px-3 py-2 text-xs"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={deleting || deletePhrase.trim() !== `DELETE ${activeBusiness.businessId}`}
+                onClick={async () => {
+                  setDeleting(true);
+                  setComplianceErr(null);
+                  setComplianceMsg(null);
+                  try {
+                    const receipt = await requestWorkspaceDeletionClient({
+                      businessId: activeBusiness.businessId,
+                      confirmationPhrase: deletePhrase,
+                      reason: deleteReason,
+                    });
+                    setComplianceMsg(
+                      `Deletion scheduled for ${new Date(receipt.scheduledPurgeAt).toLocaleDateString()} (Audit ID: ${receipt.auditLogId}).`,
+                    );
+                    setDeletePhrase('');
+                  } catch (err) {
+                    setComplianceErr(
+                      err instanceof Error
+                        ? `Deletion requires deployed Cloud Functions (requestWorkspaceDeletion): ${err.message}`
+                        : 'Deletion request failed.',
+                    );
+                  } finally {
+                    setDeleting(false);
+                  }
+                }}
+                className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+              >
+                {deleting ? 'Submitting Request...' : 'Confirm Workspace Deletion Request'}
+              </button>
+            </div>
+          )}
+
+          {complianceErr && (
+            <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+              {complianceErr}
+            </div>
+          )}
+          {complianceMsg && (
+            <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
+              {complianceMsg}
+            </div>
+          )}
+        </section>
       </div>
     </WorkspaceGate>
   );
