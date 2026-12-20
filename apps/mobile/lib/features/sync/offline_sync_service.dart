@@ -25,7 +25,7 @@ class AndroidNotificationChannelSpec {
     AndroidNotificationChannelSpec(
       id: 'reminders',
       name: 'Follow-up & AMC Reminders',
-      description: 'Scheduled HVAC follow-ups, AMC renewals, and due invoice reminders.',
+      description: 'Scheduled field service follow-ups, AMC renewals, and due invoice reminders.',
       highImportance: true,
     ),
     AndroidNotificationChannelSpec(

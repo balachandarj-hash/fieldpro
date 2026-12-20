@@ -3,21 +3,17 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import type { BusinessCategory, CountryCode } from '@fieldpro/shared-models';
+import {
+  BUSINESS_CATEGORY_OPTIONS,
+  getTradeProfile,
+  type BusinessCategory,
+  type CountryCode,
+} from '@fieldpro/shared-models';
 import { defaultCurrencyForCountry, defaultTaxProfileForCountry } from '@fieldpro/business-rules';
 import { onboardingPayloadSchema } from '@fieldpro/validation';
 import { BrandLogo } from '@/components/BrandLogo';
 import { useAuth } from '@/lib/auth';
 import { completeWorkspaceOnboarding } from '@/lib/onboarding';
-
-const DEFAULT_SERVICES = [
-  'AC Repair',
-  'Split AC Installation',
-  'Central HVAC Maintenance',
-  'Gas Refill & Leak Check',
-  'AMC Contracts',
-  'Duct Cleaning',
-];
 
 export default function OnboardingPage() {
   const router = useRouter();
@@ -34,22 +30,43 @@ export default function OnboardingPage() {
   const [stateRegion, setStateRegion] = useState('');
   const [postalCode, setPostalCode] = useState('');
   const [technicianCount, setTechnicianCount] = useState(1);
-  const [servicesOffered, setServicesOffered] = useState<string[]>([
-    'AC Repair',
-    'Gas Refill & Leak Check',
-  ]);
+  const [servicesOffered, setServicesOffered] = useState<string[]>(() =>
+    getTradeProfile('hvac').defaultServices.slice(0, 2),
+  );
+  const [customService, setCustomService] = useState('');
   const [quotationPrefix, setQuotationPrefix] = useState('QT');
   const [invoicePrefix, setInvoicePrefix] = useState('INV');
   const [validationError, setValidationError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const tradeProfile = getTradeProfile(category);
   const currency = defaultCurrencyForCountry(country);
   const taxProfile = defaultTaxProfileForCountry(country);
 
+  const handleCategoryChange = (nextCategory: BusinessCategory) => {
+    setCategory(nextCategory);
+    setServicesOffered(getTradeProfile(nextCategory).defaultServices.slice(0, 2));
+  };
+
   const toggleService = (service: string) => {
+    setServicesOffered((prev) => {
+      if (prev.includes(service)) {
+        return prev.filter((s) => s !== service);
+      }
+      if (prev.length >= 8) {
+        return prev;
+      }
+      return [...prev, service];
+    });
+  };
+
+  const addCustomService = () => {
+    const trimmed = customService.trim().slice(0, 60);
+    if (!trimmed) return;
     setServicesOffered((prev) =>
-      prev.includes(service) ? prev.filter((s) => s !== service) : [...prev, service],
+      prev.includes(trimmed) || prev.length >= 8 ? prev : [...prev, trimmed],
     );
+    setCustomService('');
   };
 
   const handleComplete = async (e: React.FormEvent) => {
@@ -175,8 +192,9 @@ export default function OnboardingPage() {
             <div className="space-y-4">
               <h1 className="text-2xl font-bold text-slate-900">Tell us about your business</h1>
               <p className="text-sm text-slate-600">
-                We&apos;ll configure your country, currency ({currency}), and default{' '}
-                {taxProfile.taxLabel} profile automatically.
+                Works for HVAC, Plumbing, Electrical, Solar, Appliance Repair, Maintenance, and any
+                field service team. We&apos;ll configure {currency}, {taxProfile.taxLabel}, and
+                tailored templates automatically.
               </p>
               <div>
                 <label className="block text-xs font-semibold text-slate-700">Business Name</label>
@@ -185,25 +203,25 @@ export default function OnboardingPage() {
                   required
                   value={businessName}
                   onChange={(e) => setBusinessName(e.target.value)}
-                  placeholder="CoolAir HVAC Services"
+                  placeholder={tradeProfile.exampleBusinessName}
                   className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
                 />
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700">Category</label>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Field Service Industry / Trade
+                  </label>
                   <select
                     value={category}
-                    onChange={(e) => setCategory(e.target.value as BusinessCategory)}
+                    onChange={(e) => handleCategoryChange(e.target.value as BusinessCategory)}
                     className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
                   >
-                    <option value="hvac">HVAC Service</option>
-                    <option value="ac_repair">AC Repair</option>
-                    <option value="hvac_install">HVAC Installation</option>
-                    <option value="solar">Solar Installer</option>
-                    <option value="electrical">Electrical</option>
-                    <option value="plumbing">Plumbing</option>
-                    <option value="general_maintenance">General Maintenance</option>
+                    {BUSINESS_CATEGORY_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div>
@@ -239,7 +257,7 @@ export default function OnboardingPage() {
                     required
                     value={businessEmail}
                     onChange={(e) => setBusinessEmail(e.target.value)}
-                    placeholder={user?.email ?? 'billing@coolair.in'}
+                    placeholder={user?.email ?? 'billing@yourcompany.com'}
                     className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
                   />
                 </div>
@@ -299,6 +317,9 @@ export default function OnboardingPage() {
           {step === 3 && (
             <div className="space-y-4">
               <h1 className="text-2xl font-bold text-slate-900">Team size &amp; services offered</h1>
+              <p className="text-sm text-slate-600">
+                Suggested services for <strong>{tradeProfile.label}</strong> (pick or add up to 8):
+              </p>
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
                   Number of Technicians
@@ -313,25 +334,53 @@ export default function OnboardingPage() {
                 />
               </div>
               <div>
-                <p className="text-xs font-semibold text-slate-700">Services Offered</p>
+                <p className="text-xs font-semibold text-slate-700">
+                  Services Offered ({servicesOffered.length}/8 selected)
+                </p>
                 <div className="mt-2 flex flex-wrap gap-2">
-                  {DEFAULT_SERVICES.map((svc) => {
-                    const selected = servicesOffered.includes(svc);
-                    return (
-                      <button
-                        key={svc}
-                        type="button"
-                        onClick={() => toggleService(svc)}
-                        className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors ${
-                          selected
-                            ? 'border-blue-700 bg-blue-50 text-blue-800'
-                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        {svc}
-                      </button>
-                    );
-                  })}
+                  {Array.from(new Set([...tradeProfile.defaultServices, ...servicesOffered])).map(
+                    (svc) => {
+                      const selected = servicesOffered.includes(svc);
+                      return (
+                        <button
+                          key={svc}
+                          type="button"
+                          onClick={() => toggleService(svc)}
+                          className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors ${
+                            selected
+                              ? 'border-blue-700 bg-blue-50 text-blue-800'
+                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          {selected ? '✓ ' : ''}
+                          {svc}
+                        </button>
+                      );
+                    },
+                  )}
+                </div>
+                <div className="mt-3 flex gap-2">
+                  <input
+                    type="text"
+                    value={customService}
+                    onChange={(e) => setCustomService(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        addCustomService();
+                      }
+                    }}
+                    placeholder="Add a custom service (e.g. Pump Overhaul, Fire Alarm Check)..."
+                    className="flex-1 rounded-xl border border-slate-300 px-3.5 py-2 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={addCustomService}
+                    disabled={servicesOffered.length >= 8 || !customService.trim()}
+                    className="rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-40"
+                  >
+                    + Add
+                  </button>
                 </div>
               </div>
             </div>
@@ -368,8 +417,9 @@ export default function OnboardingPage() {
               <div className="rounded-xl bg-slate-50 p-4 text-xs text-slate-700">
                 <p className="font-semibold text-slate-900">Workspace Provisioning Summary</p>
                 <p className="mt-1">
-                  {businessName || 'Your Business'} • {country} ({currency}) • Default Tax:{' '}
-                  {taxProfile.taxLabel} ({taxProfile.defaultTaxRateBps / 100}%) • Plan: Free
+                  {businessName || 'Your Business'} ({tradeProfile.shortLabel}) • {country} (
+                  {currency}) • Default Tax: {taxProfile.taxLabel} (
+                  {taxProfile.defaultTaxRateBps / 100}%) • Plan: Free
                 </p>
               </div>
             </div>

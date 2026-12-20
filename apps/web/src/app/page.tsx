@@ -20,11 +20,11 @@ const WORKFLOWS = [
   {
     id: 'dispatch',
     title: 'Schedule & Dispatch',
-    headline: 'Assign HVAC jobs in seconds, track progress live',
+    headline: 'Assign field service jobs in seconds, track progress live',
     description:
-      'Log customer AC/HVAC unit details, dispatch technicians with checklists, and monitor job status from Scheduled to En Route, In Progress, and Completed.',
+      'Log customer equipment & site asset details, dispatch technicians with trade-specific checklists, and monitor job status from Scheduled to En Route, In Progress, and Completed.',
     bullets: [
-      'Customer equipment profiles (tonnage, brand, serial, install date)',
+      'Customer equipment & asset profiles (brand, model, serial, spec, install date)',
       'Role-scoped technician views—each tech only sees assigned jobs',
       'Automated follow-up & AMC renewal reminders',
     ],
@@ -67,7 +67,7 @@ export default function LandingPage() {
     applicationCategory: 'BusinessApplication',
     operatingSystem: 'Web, Android',
     description:
-      'Multi-tenant Field Service Management platform for HVAC technicians and small field service companies.',
+      'Multi-tenant Field Service Management platform for HVAC, plumbing, electrical, solar, appliance repair, maintenance, and all field service companies.',
     offers: {
       '@type': 'Offer',
       price: '0',
@@ -89,7 +89,7 @@ export default function LandingPage() {
           <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-12 lg:px-8 lg:py-24">
             <div className="lg:col-span-7">
               <p className="text-xs font-semibold tracking-wider text-blue-700 uppercase">
-                Web Dashboard + Native Android App • India &amp; USA
+                All Field Service Trades • Web Dashboard + Native Android App
               </p>
               <h1 className="mt-3 text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl lg:leading-[1.1]">
                 {t.hero.title}
@@ -97,6 +97,27 @@ export default function LandingPage() {
               <p className="mt-5 max-w-2xl text-lg leading-relaxed text-slate-600">
                 {t.hero.subtitle}
               </p>
+              <div className="mt-5 flex flex-wrap gap-1.5">
+                {[
+                  'HVAC & AC',
+                  'Plumbing',
+                  'Electrical',
+                  'Solar & Inverter',
+                  'Appliance Repair',
+                  'Water Purifier / RO',
+                  'Security & CCTV',
+                  'Pest Control',
+                  'Elevators & Lifts',
+                  'Facility Maintenance',
+                ].map((trade) => (
+                  <span
+                    key={trade}
+                    className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700"
+                  >
+                    {trade}
+                  </span>
+                ))}
+              </div>
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">
                 <Link
                   href="/register"
@@ -136,7 +157,7 @@ export default function LandingPage() {
                 <div className="flex items-center justify-between border-b border-slate-800 pb-4">
                   <div>
                     <p className="text-xs font-medium text-slate-400">Live Field Operations</p>
-                    <p className="text-base font-semibold text-white">Today&apos;s HVAC Dispatch</p>
+                    <p className="text-base font-semibold text-white">Today&apos;s Field Dispatch</p>
                   </div>
                   <span className="rounded-md bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-400">
                     Web + Android Synced
@@ -145,7 +166,7 @@ export default function LandingPage() {
                 <div className="mt-5 space-y-3">
                   <div className="flex items-center justify-between rounded-xl bg-slate-900 p-3.5">
                     <div>
-                      <p className="text-sm font-semibold text-white">Split AC Gas Refill (1.5T)</p>
+                      <p className="text-sm font-semibold text-white">AC &amp; HVAC Service Call</p>
                       <p className="text-xs text-slate-400">09:30 AM • Before/After Photos Attached</p>
                     </div>
                     <span className="rounded-md bg-amber-500/20 px-2 py-1 text-xs font-semibold text-amber-300">
@@ -154,8 +175,8 @@ export default function LandingPage() {
                   </div>
                   <div className="flex items-center justify-between rounded-xl bg-slate-900 p-3.5">
                     <div>
-                      <p className="text-sm font-semibold text-white">Central HVAC Preventive Maint.</p>
-                      <p className="text-xs text-slate-400">11:30 AM • Checklist Ready Offline</p>
+                      <p className="text-sm font-semibold text-white">Solar Inverter &amp; Panel AMC</p>
+                      <p className="text-xs text-slate-400">11:30 AM • Trade Checklist Ready Offline</p>
                     </div>
                     <span className="rounded-md bg-blue-500/20 px-2 py-1 text-xs font-semibold text-blue-300">
                       Scheduled
@@ -234,10 +255,10 @@ export default function LandingPage() {
           <div className="mx-auto grid max-w-7xl gap-8 px-4 py-16 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:px-8">
             <div className="space-y-2">
               <Wrench className="h-6 w-6 text-blue-700" />
-              <h3 className="text-base font-bold text-slate-900">Built for HVAC First</h3>
+              <h3 className="text-base font-bold text-slate-900">Built for Every Field Trade</h3>
               <p className="text-sm text-slate-600">
-                Ready for AC repair, HVAC installs, AMC contracts—and extensible to solar,
-                electrical, and plumbing.
+                Tailored presets for HVAC, plumbing, electrical, solar, appliance repair, RO, CCTV,
+                pest control, lifts, and custom service teams.
               </p>
             </div>
             <div className="space-y-2">
@@ -273,7 +294,7 @@ export default function LandingPage() {
           <div className="flex flex-col items-start justify-between gap-6 rounded-2xl bg-slate-950 p-8 text-white sm:flex-row sm:items-center sm:p-10">
             <div>
               <h2 className="text-2xl font-bold tracking-tight">
-                Ready to organize your HVAC business in 5 minutes?
+                Ready to organize your field service business in 5 minutes?
               </h2>
               <p className="mt-2 text-sm text-slate-300">
                 Start on the Free plan today. Upgrade to Pro only when your customer list grows.

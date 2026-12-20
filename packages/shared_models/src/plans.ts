@@ -32,7 +32,7 @@ export const DEFAULT_PLAN_CONFIG: Record<PlanTier, PlanDefinition> = {
   free: {
     planId: 'free',
     displayName: 'Free',
-    tagline: 'Everything an independent HVAC technician needs to get started.',
+    tagline: 'Everything an independent technician or small field service team needs to get started.',
     trialDays: 0,
     entitlements: {
       planId: 'free',

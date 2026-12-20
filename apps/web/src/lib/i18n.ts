@@ -37,7 +37,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     hero: {
       title: 'Manage your entire service business from one simple platform.',
       subtitle:
-        'Built for HVAC technicians and small field service teams across India and the United States. Schedule jobs, send PDF quotes and GST/Sales Tax invoices, track payments, and sync offline on Android.',
+        'Built for HVAC, plumbing, electrical, solar, appliance repair, maintenance, and all field service teams across India and the United States. Schedule jobs, send PDF quotes and GST/Sales Tax invoices, track payments, and sync offline on Android.',
       primaryCta: 'Create Free Account',
       secondaryCta: 'Explore Features',
     },
@@ -63,7 +63,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     hero: {
       title: 'உங்கள் முழு சேவை வணிகத்தையும் ஒரே எளிய தளத்தில் நிர்வகிக்கவும்.',
       subtitle:
-        'HVAC மற்றும் AC பழுதுபார்ப்பு தொழில்நுட்ப வல்லுநர்களுக்காக உருவாக்கப்பட்டது. பணிகள், வாடிக்கையாளர்கள், PDF மதிப்பீடுகள், GST ரசீதுகள் மற்றும் ஆஃப்லைன் ஆண்ட்ராய்டு ஒத்திசைவு அனைத்தும் ஒரே இடத்தில்.',
+        'HVAC, பிளம்பிங், எலக்ட்ரிக்கல், சோலார், உபகரண பழுதுபார்ப்பு மற்றும் அனைத்து கள சேவை நிறுவனங்களுக்காக உருவாக்கப்பட்டது. பணிகள், வாடிக்கையாளர்கள், PDF மதிப்பீடுகள், GST ரசீதுகள் மற்றும் ஆஃப்லைன் ஆண்ட்ராய்டு ஒத்திசைவு அனைத்தும் ஒரே இடத்தில்.',
       primaryCta: 'இலவச கணக்கை உருவாக்கவும்',
       secondaryCta: 'அம்சங்களைப் பார்க்கவும்',
     },

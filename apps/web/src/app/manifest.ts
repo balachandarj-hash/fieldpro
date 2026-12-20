@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'FieldPro — Field Service Management',
     short_name: 'FieldPro',
     description:
-      'Manage your entire HVAC and field service business from one simple platform.',
+      'Manage your entire field service business from one simple platform—HVAC, plumbing, electrical, solar, appliance repair, maintenance, and more.',
     start_url: '/dashboard',
     display: 'standalone',
     background_color: '#f8fafc',

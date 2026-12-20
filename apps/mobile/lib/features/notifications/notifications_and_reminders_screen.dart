@@ -152,7 +152,7 @@ class NotificationsAndRemindersScreen extends ConsumerWidget {
         onPressed: () {
           ref.read(syncAndNotificationsProvider.notifier).addReminder(
                 type: 'amc_renewal',
-                title: 'Seasonal Split AC AMC Follow-Up',
+                title: 'Scheduled AMC / Preventive Service Follow-Up',
                 message: 'Check filter & refrigerant levels before summer peak.',
                 dueAt: DateTime.now().add(const Duration(days: 7)),
               );

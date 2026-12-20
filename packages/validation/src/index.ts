@@ -7,10 +7,19 @@ export const businessCategorySchema = z.enum([
   'hvac',
   'ac_repair',
   'hvac_install',
-  'solar',
-  'electrical',
   'plumbing',
+  'electrical',
+  'solar',
+  'appliance_repair',
+  'water_purifier',
+  'security_cctv',
+  'pest_control',
+  'elevator_lift',
+  'telecom_it',
+  'landscaping',
+  'cleaning_facility',
   'general_maintenance',
+  'other_field_service',
 ]);
 
 export const postalAddressSchema = z.object({

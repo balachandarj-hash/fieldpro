@@ -114,15 +114,49 @@ class _OnboardingWizardScreenState extends ConsumerState<OnboardingWizardScreen>
   final _emailCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
   final _cityCtrl = TextEditingController();
+  String _selectedTrade = 'hvac';
   final Set<String> _selectedServices = {'AC Repair', 'Gas Refill'};
 
-  static const _serviceOptions = [
-    'AC Repair',
-    'Split AC Installation',
-    'Central HVAC Maint.',
-    'Gas Refill',
-    'AMC Contracts',
-  ];
+  static const _tradeOptions = <String, String>{
+    'hvac': 'HVAC & Air Conditioning',
+    'ac_repair': 'AC Repair & Cooling',
+    'hvac_install': 'HVAC Installation',
+    'plumbing': 'Plumbing & Pipework',
+    'electrical': 'Electrical Services',
+    'solar': 'Solar & Inverter Systems',
+    'appliance_repair': 'Appliance Repair',
+    'water_purifier': 'Water Purifier / RO',
+    'security_cctv': 'Security, CCTV & Access',
+    'pest_control': 'Pest Control & Sanitization',
+    'elevator_lift': 'Elevator & Lift Service',
+    'telecom_it': 'Telecom & Field IT',
+    'landscaping': 'Landscaping & Pool Care',
+    'cleaning_facility': 'Cleaning & Facility Care',
+    'general_maintenance': 'General Maintenance',
+    'other_field_service': 'Other Field Service',
+  };
+
+  static const _tradeServices = <String, List<String>>{
+    'hvac': ['AC Repair', 'Split AC Install', 'HVAC Maintenance', 'Gas Refill', 'AMC Contracts'],
+    'ac_repair': ['Split AC Repair', 'Window AC Service', 'Gas Refill', 'PCB Repair', 'Seasonal AMC'],
+    'hvac_install': ['VRF Installation', 'Ductwork', 'Chiller Setup', 'Site Survey', 'AMC Contracts'],
+    'plumbing': ['Leak Repair', 'Pipe & Fixture Install', 'Drain Cleaning', 'Water Heater', 'Plumbing AMC'],
+    'electrical': ['Wiring & Rewiring', 'Panel & Breakers', 'UPS & Generator', 'EV Charger', 'Safety Audit'],
+    'solar': ['Rooftop Solar Install', 'Inverter Service', 'Panel Cleaning', 'Net Metering', 'Solar AMC'],
+    'appliance_repair': ['Washing Machine', 'Refrigerator', 'Microwave & Oven', 'Dishwasher', 'Appliance AMC'],
+    'water_purifier': ['RO Filter Change', 'Purifier Install', 'Pump Repair', 'TDS Testing', 'RO AMC'],
+    'security_cctv': ['CCTV Install', 'DVR / NVR Repair', 'Biometric Access', 'Intercom', 'Security AMC'],
+    'pest_control': ['General Pest', 'Termite Control', 'Rodent Proofing', 'Sanitization', 'Pest AMC'],
+    'elevator_lift': ['Monthly Lift Maint.', 'Breakdown Callout', 'Door Sensors', 'Safety Audit', 'Lift AMC'],
+    'telecom_it': ['Wi-Fi & Router', 'Fiber & Cabling', 'Workstation Setup', 'Rack Maint.', 'Managed IT AMC'],
+    'landscaping': ['Lawn Care', 'Irrigation Setup', 'Pool Maintenance', 'Pump Service', 'Grounds AMC'],
+    'cleaning_facility': ['Deep Cleaning', 'Tank Cleaning', 'Carpet Care', 'Glass Cleaning', 'Facility AMC'],
+    'general_maintenance': ['General Repairs', 'Carpentry', 'Painting', 'Minor Fixes', 'Building AMC'],
+    'other_field_service': ['On-Site Diagnostics', 'Equipment Repair', 'Installation', 'Preventive Maint.', 'Annual AMC'],
+  };
+
+  List<String> get _serviceOptions =>
+      _tradeServices[_selectedTrade] ?? _tradeServices['general_maintenance']!;
 
   @override
   void dispose() {
@@ -147,12 +181,12 @@ class _OnboardingWizardScreenState extends ConsumerState<OnboardingWizardScreen>
             padding: const EdgeInsets.all(20),
             children: [
               const Text(
-                'Configure your HVAC workspace',
+                'Configure your field service workspace',
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 6),
               const Text(
-                'Automatically configures country, currency, default tax rules, and Free plan entitlements.',
+                'Built for HVAC, plumbing, electrical, solar, appliance repair, maintenance, and all field service teams.',
                 style: TextStyle(color: FieldProColors.muted, fontSize: 13),
               ),
               const SizedBox(height: 18),
@@ -164,6 +198,26 @@ class _OnboardingWizardScreenState extends ConsumerState<OnboardingWizardScreen>
                 ),
                 validator: (val) =>
                     (val == null || val.trim().length < 2) ? 'Enter your business name' : null,
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                value: _selectedTrade,
+                decoration: const InputDecoration(
+                  labelText: 'Field Service Industry / Trade',
+                  border: OutlineInputBorder(),
+                ),
+                items: _tradeOptions.entries
+                    .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
+                    .toList(),
+                onChanged: (val) {
+                  if (val == null) return;
+                  setState(() {
+                    _selectedTrade = val;
+                    _selectedServices
+                      ..clear()
+                      ..addAll((_tradeServices[val] ?? const ['Repair']).take(2));
+                  });
+                },
               ),
               const SizedBox(height: 12),
               SegmentedButton<CountryCode>(

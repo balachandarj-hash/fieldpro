@@ -293,7 +293,7 @@ class SettingsScreen extends ConsumerWidget {
               ListTile(
                 leading: const Icon(Icons.rocket_launch_outlined),
                 title: const Text('Business Onboarding Wizard'),
-                subtitle: const Text('Configure country, currency & HVAC services'),
+                subtitle: const Text('Configure trade, country, currency & services'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => context.go('/onboarding'),
               ),

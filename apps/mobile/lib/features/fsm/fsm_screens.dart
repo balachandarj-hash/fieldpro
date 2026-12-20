@@ -30,7 +30,7 @@ class CustomersScreen extends ConsumerWidget {
             const Card(
               child: Padding(
                 padding: EdgeInsets.all(20),
-                child: Text('No customers yet. Tap + to add your first HVAC customer.'),
+                child: Text('No customers yet. Tap + to add your first customer.'),
               ),
             )
           else
@@ -81,7 +81,7 @@ class CustomersScreen extends ConsumerWidget {
               TextField(controller: cityCtrl, decoration: const InputDecoration(labelText: 'City')),
               TextField(
                 controller: unitCtrl,
-                decoration: const InputDecoration(labelText: 'AC/HVAC Unit (optional)'),
+                decoration: const InputDecoration(labelText: 'Equipment / Asset (optional)'),
               ),
             ],
           ),
@@ -236,7 +236,7 @@ class JobsScreen extends ConsumerWidget {
   }
 
   void _showCreateJobDialog(BuildContext context, WidgetRef ref, CustomerRecord defaultCustomer) {
-    final titleCtrl = TextEditingController(text: 'Split AC Servicing & Gas Check');
+    final titleCtrl = TextEditingController(text: 'On-Site Service & Inspection');
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -319,7 +319,7 @@ class QuotationsScreen extends ConsumerWidget {
                             onPressed: () async {
                               final bytes = await buildFieldProDocumentPdf(
                                 documentKind: 'QUOTATION',
-                                businessName: 'FieldPro HVAC',
+                                businessName: 'FieldPro Service',
                                 documentNumber: q.quotationNumber,
                                 customerName: q.customerName,
                                 currency: q.currency,
@@ -365,7 +365,7 @@ class QuotationsScreen extends ConsumerWidget {
                       customer: fsm.customers.first,
                       country: prefs.country,
                       currency: prefs.currency,
-                      description: 'HVAC Compressor & Gas Servicing',
+                      description: 'On-Site Field Service & Parts',
                       unitPriceMinor: prefs.country == CountryCode.inCountry ? 250000 : 18500,
                     );
               },
@@ -431,7 +431,7 @@ class InvoicesScreen extends ConsumerWidget {
                             onPressed: () async {
                               final bytes = await buildFieldProDocumentPdf(
                                 documentKind: 'INVOICE',
-                                businessName: 'FieldPro HVAC',
+                                businessName: 'FieldPro Service',
                                 documentNumber: inv.invoiceNumber,
                                 customerName: inv.customerName,
                                 currency: inv.currency,

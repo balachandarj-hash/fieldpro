@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import {
   DEFAULT_PLAN_CONFIG,
+  getTradeProfile,
   type AuditLog,
   type Business,
   type Membership,
@@ -23,14 +24,6 @@ export interface ProvisionedWorkspaceBundle {
   userUpdate: Partial<UserProfile>;
   auditLog: AuditLog;
 }
-
-const DEFAULT_HVAC_CATEGORIES = [
-  'Repair',
-  'Installation',
-  'Preventive Maintenance',
-  'Gas Refill',
-  'AMC Service',
-];
 
 function generateReferralCode(businessName: string, businessId: string): string {
   const prefix = businessName
@@ -89,7 +82,7 @@ export function buildOnboardingRecords(params: {
       country: parsed.country,
     },
     servicesOffered: parsed.servicesOffered,
-    defaultServiceCategories: DEFAULT_HVAC_CATEGORIES,
+    defaultServiceCategories: getTradeProfile(parsed.category).defaultServiceCategories,
     taxSettings: {
       taxLabel: taxProfile.taxLabel,
       taxId: null,

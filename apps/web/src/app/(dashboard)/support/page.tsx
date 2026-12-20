@@ -18,7 +18,7 @@ const VERIFIED_GUIDES = [
   {
     id: 'KB-01',
     title: 'Creating & Managing Customers',
-    summary: 'Add residential/commercial customers, HVAC unit profiles, and soft-archive old contacts. Free cap: 25 customers.',
+    summary: 'Add residential/commercial customers, equipment/asset profiles, and soft-archive old contacts. Free cap: 25 customers.',
   },
   {
     id: 'KB-02',

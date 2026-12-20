@@ -26,8 +26,8 @@ export default function CustomersPage() {
   const [stateRegion, setStateRegion] = useState('');
   const [postalCode, setPostalCode] = useState('');
   const [acBrand, setAcBrand] = useState('');
-  const [acType, setAcType] = useState('Split AC');
-  const [acCapacity, setAcCapacity] = useState('1.5 Ton');
+  const [acType, setAcType] = useState('');
+  const [acCapacity, setAcCapacity] = useState('');
   const [notes, setNotes] = useState('');
 
   const isManager =
@@ -114,7 +114,7 @@ export default function CustomersPage() {
   return (
     <WorkspaceGate
       title="Customer Management"
-      subtitle="Manage residential and commercial contacts, HVAC equipment profiles, and service history."
+      subtitle="Manage residential and commercial contacts, equipment/asset profiles, and service history."
     >
       <div className="mx-auto max-w-6xl space-y-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -159,7 +159,7 @@ export default function CustomersPage() {
             onSubmit={handleCreate}
             className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs"
           >
-            <h2 className="text-base font-bold text-slate-900">New Customer &amp; HVAC Unit</h2>
+            <h2 className="text-base font-bold text-slate-900">New Customer &amp; Equipment / Asset</h2>
             <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <input
                 required
@@ -222,23 +222,23 @@ export default function CustomersPage() {
 
             <div className="mt-4 border-t border-slate-100 pt-4">
               <p className="text-xs font-semibold text-slate-500 uppercase">
-                Primary HVAC / AC Unit (Optional)
+                Primary Equipment / Asset (Optional)
               </p>
               <div className="mt-2 grid gap-4 sm:grid-cols-3">
                 <input
-                  placeholder="Equipment Type (e.g. Split AC)"
+                  placeholder="Asset Type (e.g. Split AC, Pump, Inverter, CCTV)"
                   value={acType}
                   onChange={(e) => setAcType(e.target.value)}
                   className="rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
                 />
                 <input
-                  placeholder="Brand (e.g. Daikin, Carrier)"
+                  placeholder="Brand / Make (e.g. Daikin, Bosch, Kirloskar)"
                   value={acBrand}
                   onChange={(e) => setAcBrand(e.target.value)}
                   className="rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
                 />
                 <input
-                  placeholder="Capacity (e.g. 1.5 Ton)"
+                  placeholder="Capacity / Spec (e.g. 1.5 Ton, 5 kW, 200L)"
                   value={acCapacity}
                   onChange={(e) => setAcCapacity(e.target.value)}
                   className="rounded-xl border border-slate-300 px-3.5 py-2 text-sm"

@@ -10,10 +10,19 @@ export type BusinessCategory =
   | 'hvac'
   | 'ac_repair'
   | 'hvac_install'
-  | 'solar'
-  | 'electrical'
   | 'plumbing'
-  | 'general_maintenance';
+  | 'electrical'
+  | 'solar'
+  | 'appliance_repair'
+  | 'water_purifier'
+  | 'security_cctv'
+  | 'pest_control'
+  | 'elevator_lift'
+  | 'telecom_it'
+  | 'landscaping'
+  | 'cleaning_facility'
+  | 'general_maintenance'
+  | 'other_field_service';
 
 export type BusinessStatus = 'active' | 'suspended' | 'pending_deletion';
 

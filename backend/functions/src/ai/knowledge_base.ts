@@ -11,7 +11,7 @@ export const FIELDPRO_HELP_KB: readonly HelpKbArticle[] = [
     title: 'Creating and Managing Customers',
     keywords: ['customer', 'contact', 'equipment', 'ac unit', 'archive', '25 customers'],
     content:
-      'Open Customers -> Add Customer (Owner/Admin only). Enter name, phone, residential/commercial type, address, and optional primary HVAC/AC unit (type, brand, capacity). Free plan allows up to 25 active customers; Pro removes this cap.',
+      'Open Customers -> Add Customer (Owner/Admin only). Enter name, phone, residential/commercial type, address, and optional primary equipment/asset profile (type, brand, capacity/spec) for any field service trade. Free plan allows up to 25 active customers; Pro removes this cap.',
   },
   {
     id: 'KB-02',

@@ -20,7 +20,7 @@ export default function TechniciansPage() {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [skillsText, setSkillsText] = useState('Split AC, Gas Refill');
+  const [skillsText, setSkillsText] = useState('Installation, Diagnostics, Preventive Maintenance');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -69,7 +69,7 @@ export default function TechniciansPage() {
   return (
     <WorkspaceGate
       title="Technician Management"
-      subtitle="Manage technician availability, HVAC skills, and role-scoped team seats."
+      subtitle="Manage technician availability, trade skills, and role-scoped team seats."
     >
       <div className="mx-auto max-w-6xl space-y-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">

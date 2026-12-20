@@ -25,7 +25,7 @@ export default function InvoicesPage() {
 
   // Create invoice state
   const [customerId, setCustomerId] = useState('');
-  const [itemDescription, setItemDescription] = useState('HVAC Repair & Gas Top-Up');
+  const [itemDescription, setItemDescription] = useState('Field Service & Repair');
   const [itemAmountMajor, setItemAmountMajor] = useState('2500');
   const [dueDays, setDueDays] = useState(7);
 
@@ -65,7 +65,7 @@ export default function InvoicesPage() {
         lineItems: [
           {
             id: 'li_1',
-            description: itemDescription.trim() || 'HVAC Service',
+            description: itemDescription.trim() || 'Field Service',
             quantity: 1,
             unitPriceMinor: Math.max(0, Math.round((Number(itemAmountMajor) || 0) * 100)),
             taxRateBps: activeBusiness.taxSettings.defaultTaxRateBps,

@@ -2,6 +2,11 @@
 
 import React, { useEffect, useState } from 'react';
 import { Download, Trash2 } from 'lucide-react';
+import {
+  BUSINESS_CATEGORY_OPTIONS,
+  getTradeProfile,
+  type BusinessCategory,
+} from '@fieldpro/shared-models';
 import { useAuth } from '@/lib/auth';
 import { updateBusinessSettings } from '@/lib/fsm-service';
 import {
@@ -13,6 +18,8 @@ import { WorkspaceGate } from '@/components/WorkspaceGate';
 export default function SettingsPage() {
   const { activeBusiness, membership } = useAuth();
   const [name, setName] = useState('');
+  const [category, setCategory] = useState<BusinessCategory>('general_maintenance');
+  const [servicesText, setServicesText] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [taxId, setTaxId] = useState('');
@@ -34,6 +41,8 @@ export default function SettingsPage() {
   useEffect(() => {
     if (!activeBusiness) return;
     setName(activeBusiness.name);
+    setCategory(activeBusiness.category);
+    setServicesText(activeBusiness.servicesOffered.join(', '));
     setEmail(activeBusiness.email);
     setPhone(activeBusiness.phone);
     setTaxId(activeBusiness.taxSettings.taxId ?? '');
@@ -51,9 +60,22 @@ export default function SettingsPage() {
     setStatusMsg(null);
     setSaving(true);
     try {
+      const parsedServices = Array.from(
+        new Set(
+          servicesText
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean),
+        ),
+      ).slice(0, 8);
       await updateBusinessSettings({
         business: activeBusiness,
         name,
+        category,
+        servicesOffered:
+          parsedServices.length > 0
+            ? parsedServices
+            : getTradeProfile(category).defaultServices.slice(0, 3),
         email,
         phone,
         taxId,
@@ -74,14 +96,15 @@ export default function SettingsPage() {
   return (
     <WorkspaceGate
       title="Business Settings"
-      subtitle="Update your business profile, GST/Sales Tax ID, invoice prefixes, and PDF footer notes."
+      subtitle="Update your business trade, services offered, GST/Sales Tax ID, invoice prefixes, and PDF footer notes."
     >
       <div className="mx-auto max-w-3xl space-y-6">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">Business Settings</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Tenant ID: <code className="font-mono">{activeBusiness?.businessId}</code> · Country:{' '}
-            {activeBusiness?.country} ({activeBusiness?.currency})
+            Tenant ID: <code className="font-mono">{activeBusiness?.businessId}</code> · Trade:{' '}
+            {getTradeProfile(activeBusiness?.category).label} · Country: {activeBusiness?.country} (
+            {activeBusiness?.currency})
           </p>
         </div>
 
@@ -90,12 +113,43 @@ export default function SettingsPage() {
           className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs"
         >
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="sm:col-span-2">
+            <div>
               <label className="block text-xs font-semibold text-slate-700">Business Name</label>
               <input
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
+                className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">
+                Field Service Industry / Trade
+              </label>
+              <select
+                value={category}
+                onChange={(e) => {
+                  const next = e.target.value as BusinessCategory;
+                  setCategory(next);
+                  setServicesText(getTradeProfile(next).defaultServices.slice(0, 4).join(', '));
+                }}
+                className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+              >
+                {BUSINESS_CATEGORY_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-700">
+                Services Offered (comma-separated, up to 8)
+              </label>
+              <input
+                value={servicesText}
+                onChange={(e) => setServicesText(e.target.value)}
+                placeholder={getTradeProfile(category).defaultServices.slice(0, 3).join(', ')}
                 className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
               />
             </div>
@@ -182,7 +236,7 @@ export default function SettingsPage() {
               rows={2}
               value={footerNotes}
               onChange={(e) => setFooterNotes(e.target.value)}
-              placeholder="Thank you for choosing our HVAC services..."
+              placeholder="Thank you for choosing our field service team..."
               className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
             />
           </div>

@@ -12,18 +12,19 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: {
-    default: 'FieldPro — Field Service Management for HVAC & Service Teams',
+    default: 'FieldPro — All-in-One Field Service Management Platform',
     template: '%s | FieldPro',
   },
   description:
-    'Manage your entire HVAC and field service business from one simple platform. Customers, service jobs, PDF quotes, GST & Sales Tax invoices, and offline Android sync.',
+    'Manage your entire field service business from one simple platform—built for HVAC, plumbing, electrical, solar, appliance repair, maintenance, and all field service teams.',
   applicationName: 'FieldPro',
   keywords: [
+    'field service management software',
     'HVAC software',
-    'AC repair billing app',
+    'plumbing electrical solar billing app',
     'field service management India',
     'field service management USA',
-    'HVAC invoicing',
+    'service business invoicing',
   ],
 };
 

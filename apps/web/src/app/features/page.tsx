@@ -17,15 +17,15 @@ import { MarketingFooter } from '@/components/MarketingFooter';
 export const metadata: Metadata = {
   title: 'Features',
   description:
-    'Explore FieldPro features for HVAC technicians: job dispatch, offline Android app, before/after photos, PDF quotations, GST & Sales Tax invoices, and AI support.',
+    'Explore FieldPro features for HVAC, plumbing, electrical, solar, appliance repair, and field service teams: job dispatch, offline Android app, photos, PDF quotes, GST & Sales Tax invoices, and AI support.',
 };
 
 const FEATURE_GROUPS = [
   {
     icon: Users,
-    title: 'Customer & Equipment Profiles',
+    title: 'Customer & Equipment / Asset Profiles',
     description:
-      'Store residential and commercial contacts alongside AC/HVAC brands, capacities, serial numbers, and full historical service timelines.',
+      'Store residential and commercial contacts alongside equipment brands, capacities, serial numbers, and full historical service timelines across any trade.',
   },
   {
     icon: HardHat,
@@ -55,7 +55,7 @@ const FEATURE_GROUPS = [
     icon: Bell,
     title: 'Automated Reminders & Push Alerts',
     description:
-      'Never miss an AMC renewal, seasonal AC servicing follow-up, or overdue invoice with automated push and email notifications.',
+      'Never miss an AMC renewal, recurring preventive maintenance follow-up, or overdue invoice with automated push and email notifications.',
   },
   {
     icon: LineChart,
@@ -84,11 +84,12 @@ export default function FeaturesPage() {
       <main className="mx-auto max-w-7xl flex-1 px-4 py-16 sm:px-6 lg:px-8">
         <div className="max-w-3xl">
           <h1 className="text-4xl font-bold tracking-tight text-slate-900">
-            Every tool an HVAC &amp; field service business needs—without complexity.
+            Every tool a modern field service business needs—without complexity.
           </h1>
           <p className="mt-4 text-lg text-slate-600">
-            FieldPro unifies your office web dashboard and field technicians&apos; Android phones on
-            one real-time cloud backend.
+            Whether you run HVAC, plumbing, electrical, solar, appliance repair, CCTV, or facility
+            maintenance, FieldPro unifies your office web dashboard and field technicians&apos;
+            Android phones on one real-time cloud backend.
           </p>
         </div>
 

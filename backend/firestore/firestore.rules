@@ -224,13 +224,17 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ])
         && str(d.name, 120)
-        && d.category in ['hvac', 'ac_repair', 'hvac_install', 'solar', 'electrical', 'plumbing', 'general_maintenance']
+        && d.category in [
+          'hvac', 'ac_repair', 'hvac_install', 'plumbing', 'electrical', 'solar',
+          'appliance_repair', 'water_purifier', 'security_cctv', 'pest_control',
+          'elevator_lift', 'telecom_it', 'landscaping', 'cleaning_facility',
+          'general_maintenance', 'other_field_service'
+        ]
         && ((d.country == 'IN' && d.currency == 'INR') || (d.country == 'US' && d.currency == 'USD'))
         && str(d.timezone, 64) && isValidEmail(d.email) && str(d.phone, 24)
         && isValidAddress(d.address)
         && isBoundedStringList(d.servicesOffered, 1, 8, 60)
-        && d.defaultServiceCategories is list && d.defaultServiceCategories.size() >= 1 && d.defaultServiceCategories.size() <= 5
-        && d.defaultServiceCategories.hasOnly(['Repair', 'Installation', 'Preventive Maintenance', 'Gas Refill', 'AMC Service'])
+        && isBoundedStringList(d.defaultServiceCategories, 1, 8, 60)
         && d.taxSettings is map
         && d.taxSettings.keys().hasOnly(['taxLabel', 'taxId', 'defaultTaxRateBps'])
         && d.taxSettings.taxLabel in ['GST', 'Sales Tax']

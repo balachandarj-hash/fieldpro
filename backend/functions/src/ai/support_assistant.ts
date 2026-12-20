@@ -128,7 +128,7 @@ export function buildGroundedGeminiPrompt(params: {
     'STRICT RULES:',
     '1. Answer ONLY using the verified FieldPro Knowledge Base articles provided below.',
     '2. NEVER invent features, settings, discounts, or refund promises not stated in the Knowledge Base.',
-    '3. Keep answers clear, step-by-step, and concise for non-technical HVAC technicians.',
+    '3. Keep answers clear, step-by-step, and concise for non-technical field service technicians and owners.',
     '4. Always cite the KB ID(s) used (e.g., [KB-03]).',
     '5. If the question cannot be answered from the Knowledge Base, state that clearly and recommend escalating to human support.',
     '',

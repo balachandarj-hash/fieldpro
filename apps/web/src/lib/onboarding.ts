@@ -2,6 +2,7 @@ import { doc, runTransaction, writeBatch } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import {
   DEFAULT_PLAN_CONFIG,
+  getTradeProfile,
   type Business,
   type Membership,
   type Technician,
@@ -12,14 +13,6 @@ import {
 } from '@fieldpro/business-rules';
 import { onboardingPayloadSchema, type OnboardingPayload } from '@fieldpro/validation';
 import { OperationType, getFirebaseDb, handleFirestoreError } from './firebase';
-
-const DEFAULT_HVAC_CATEGORIES = [
-  'Repair',
-  'Installation',
-  'Preventive Maintenance',
-  'Gas Refill',
-  'AMC Service',
-];
 
 function randomId(prefix: string): string {
   const arr = new Uint8Array(6);
@@ -99,7 +92,7 @@ export async function completeWorkspaceOnboarding(
       country: parsed.country,
     },
     servicesOffered: uniqueServices,
-    defaultServiceCategories: DEFAULT_HVAC_CATEGORIES,
+    defaultServiceCategories: getTradeProfile(parsed.category).defaultServiceCategories,
     taxSettings: {
       taxLabel: taxProfile.taxLabel,
       taxId: null,

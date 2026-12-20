@@ -32,7 +32,7 @@ export default function QuotationsPage() {
   const [discountMajor, setDiscountMajor] = useState('0');
   const [notes, setNotes] = useState('');
   const [lines, setLines] = useState<DraftLine[]>([
-    { id: 'li_1', description: 'Split AC Servicing & Filter Cleaning', quantity: 1, unitPriceMajor: '1500' },
+    { id: 'li_1', description: 'On-Site Service & Preventive Maintenance', quantity: 1, unitPriceMajor: '1500' },
   ]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -93,7 +93,7 @@ export default function QuotationsPage() {
         customer,
         lineItems: lines.map((l) => ({
           id: l.id,
-          description: l.description.trim() || 'HVAC Service',
+          description: l.description.trim() || 'Field Service',
           quantity: Math.max(1, Number(l.quantity) || 1),
           unitPriceMinor: Math.max(0, Math.round((Number(l.unitPriceMajor) || 0) * 100)),
           taxRateBps: defaultTaxRateBps,
@@ -115,7 +115,7 @@ export default function QuotationsPage() {
   return (
     <WorkspaceGate
       title="Quotations"
-      subtitle="Build itemized HVAC estimates with automatic GST / Sales Tax, PDF downloads, and 1-click Invoice conversion."
+      subtitle="Build itemized service estimates with automatic GST / Sales Tax, PDF downloads, and 1-click Invoice conversion."
     >
       <div className="mx-auto max-w-6xl space-y-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">

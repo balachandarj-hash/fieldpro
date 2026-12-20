@@ -86,7 +86,7 @@ export default function NotificationsPage() {
   return (
     <WorkspaceGate
       title="Notifications & Follow-up Reminders"
-      subtitle="Stay ahead of job assignments, AMC renewals, seasonal HVAC follow-ups, and overdue invoices."
+      subtitle="Stay ahead of job assignments, AMC renewals, recurring service follow-ups, and overdue invoices."
     >
       <div className="mx-auto max-w-6xl space-y-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -155,7 +155,7 @@ export default function NotificationsPage() {
               />
               <input
                 required
-                placeholder="Reminder Title (e.g. 6-Month Split AC Servicing) *"
+                placeholder="Reminder Title (e.g. 6-Month Preventive Service Follow-Up) *"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 className="rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm sm:col-span-2 lg:col-span-3"

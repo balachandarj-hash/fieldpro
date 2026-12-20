@@ -10,9 +10,9 @@ export function MarketingFooter() {
           <div className="space-y-3 md:col-span-2">
             <BrandLogo dark />
             <p className="max-w-md text-sm leading-relaxed text-slate-400">
-              FieldPro is the multi-tenant Field Service Management platform built for independent
-              HVAC technicians, AC repair shops, and growing service teams across India and the
-              United States.
+              FieldPro is the multi-tenant Field Service Management platform built for HVAC,
+              plumbing, electrical, solar, appliance repair, maintenance, and all growing field
+              service teams across India and the United States.
             </p>
           </div>
           <div>

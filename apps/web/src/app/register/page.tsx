@@ -57,7 +57,7 @@ export default function RegisterPage() {
           Create your free FieldPro account
         </h1>
         <p className="mt-2 text-center text-sm text-slate-600">
-          Set up your HVAC or field service workspace in under 5 minutes.
+          Set up your field service workspace in under 5 minutes.
         </p>
 
         <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-8 shadow-xs">
@@ -119,7 +119,7 @@ export default function RegisterPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="owner@coolairhvac.com"
+                placeholder="owner@yourservicecompany.com"
                 className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
               />
             </div>

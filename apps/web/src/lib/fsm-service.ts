@@ -11,27 +11,30 @@ import {
   writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
-import type {
-  AppNotification,
-  Business,
-  Customer,
-  CustomerPayment,
-  CustomerPaymentMethod,
-  EquipmentProfile,
-  Invoice,
-  JobChecklistItem,
-  JobPriority,
-  JobStatus,
-  Membership,
-  Quotation,
-  QuotationStatus,
-  Reminder,
-  ReminderChannel,
-  ReminderStatus,
-  ReminderType,
-  ServiceJob,
-  Technician,
-  TechnicianAvailability,
+import {
+  getDefaultChecklistForCategory,
+  getTradeProfile,
+  type AppNotification,
+  type Business,
+  type BusinessCategory,
+  type Customer,
+  type CustomerPayment,
+  type CustomerPaymentMethod,
+  type EquipmentProfile,
+  type Invoice,
+  type JobChecklistItem,
+  type JobPriority,
+  type JobStatus,
+  type Membership,
+  type Quotation,
+  type QuotationStatus,
+  type Reminder,
+  type ReminderChannel,
+  type ReminderStatus,
+  type ReminderType,
+  type ServiceJob,
+  type Technician,
+  type TechnicianAvailability,
 } from '@fieldpro/shared-models';
 import {
   calculateDocumentTotals,
@@ -339,12 +342,6 @@ export async function addTechnicianProfile(params: {
 
 // ---- Service Jobs CRUD ----
 
-const DEFAULT_HVAC_CHECKLIST: JobChecklistItem[] = [
-  { id: 'chk_1', label: 'Inspect indoor filter, evaporator coil & drain line', completed: false },
-  { id: 'chk_2', label: 'Check refrigerant pressure & compressor amps', completed: false },
-  { id: 'chk_3', label: 'Verify outlet air cooling temperature & customer sign-off', completed: false },
-];
-
 export async function createServiceJob(params: {
   business: Business;
   currentMonthlyJobs: number;
@@ -399,7 +396,7 @@ export async function createServiceJob(params: {
     scheduledEndAt: null,
     startedAt: null,
     completedAt: null,
-    checklist: DEFAULT_HVAC_CHECKLIST,
+    checklist: getDefaultChecklistForCategory(params.business.category),
     beforePhotos: [],
     afterPhotos: [],
     technicianNotes: null,
@@ -766,6 +763,9 @@ export async function recordInvoicePayment(params: {
 export async function updateBusinessSettings(params: {
   business: Business;
   name: string;
+  category?: BusinessCategory;
+  servicesOffered?: string[];
+  defaultServiceCategories?: string[];
   email: string;
   phone: string;
   taxId?: string | null;
@@ -775,9 +775,29 @@ export async function updateBusinessSettings(params: {
   paymentTermsDays: number;
   footerNotes?: string | null;
 }): Promise<void> {
+  const nextCategory = params.category ?? params.business.category;
+  const tradeProfile = getTradeProfile(nextCategory);
+  const cleanServices = (params.servicesOffered ?? params.business.servicesOffered)
+    .map((s) => s.trim().slice(0, 60))
+    .filter(Boolean)
+    .slice(0, 8);
+  const cleanCategories = (
+    params.defaultServiceCategories ??
+    (params.category && params.category !== params.business.category
+      ? tradeProfile.defaultServiceCategories
+      : params.business.defaultServiceCategories)
+  )
+    .map((s) => s.trim().slice(0, 60))
+    .filter(Boolean)
+    .slice(0, 8);
+
   try {
     await updateDoc(doc(getFirebaseDb(), 'businesses', params.business.businessId), {
       name: params.name.trim(),
+      category: nextCategory,
+      servicesOffered: cleanServices.length > 0 ? cleanServices : tradeProfile.defaultServices.slice(0, 3),
+      defaultServiceCategories:
+        cleanCategories.length > 0 ? cleanCategories : tradeProfile.defaultServiceCategories,
       email: params.email.trim(),
       phone: params.phone.trim(),
       taxSettings: {

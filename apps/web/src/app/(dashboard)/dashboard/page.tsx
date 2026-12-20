@@ -91,7 +91,7 @@ export default function DashboardPage() {
           <p className="mt-1 text-sm text-slate-600">
             {activeBusiness
               ? `${activeBusiness.country} (${currency}) • ${activeBusiness.taxSettings.taxLabel} (${activeBusiness.taxSettings.defaultTaxRateBps / 100}%) • Collected: ${formatMoney(collectedMinor, currency)} • Due: ${formatMoney(unpaidMinor, currency)}`
-              : 'Real-time overview of today’s HVAC jobs, pending quotes, invoices, and plan usage.'}
+              : 'Real-time overview of today’s service jobs, pending quotes, invoices, and plan usage.'}
           </p>
         </div>
         {!user ? (
@@ -159,7 +159,7 @@ export default function DashboardPage() {
           {jobs.length === 0 ? (
             <p className="mt-3 text-sm text-slate-500">
               {activeBusiness
-                ? 'No service jobs scheduled yet. Add a customer and schedule your first HVAC job.'
+                ? 'No service jobs scheduled yet. Add a customer and schedule your first service job.'
                 : 'Sign in and complete onboarding to start scheduling live service jobs.'}
             </p>
           ) : (
@@ -201,7 +201,7 @@ export default function DashboardPage() {
               <span
                 className={`h-2 w-2 rounded-full ${customers.length > 0 ? 'bg-emerald-600' : 'bg-slate-300'}`}
               />
-              Add your first HVAC customer
+              Add your first customer
             </li>
             <li className="flex items-center gap-2">
               <span

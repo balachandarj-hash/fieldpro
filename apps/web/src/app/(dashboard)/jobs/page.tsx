@@ -117,7 +117,7 @@ export default function JobsPage() {
   return (
     <WorkspaceGate
       title="Service Job Management"
-      subtitle="Schedule HVAC service calls, assign technicians, complete checklists, and track live status."
+      subtitle="Schedule field service calls, assign technicians, complete trade checklists, and track live status."
     >
       <div className="mx-auto max-w-6xl space-y-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -168,7 +168,7 @@ export default function JobsPage() {
               </select>
               <input
                 required
-                placeholder="Job Title (e.g. Split AC Gas Refill) *"
+                placeholder="Job Title (e.g. Repair, Install, Maintenance Visit) *"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 className="rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
@@ -178,7 +178,12 @@ export default function JobsPage() {
                 onChange={(e) => setServiceCategory(e.target.value)}
                 className="rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
               >
-                {(activeBusiness?.defaultServiceCategories ?? ['Repair']).map((cat) => (
+                {Array.from(
+                  new Set([
+                    ...(activeBusiness?.defaultServiceCategories ?? ['Repair', 'Installation', 'Maintenance']),
+                    ...(activeBusiness?.servicesOffered ?? []),
+                  ]),
+                ).map((cat) => (
                   <option key={cat} value={cat}>
                     {cat}
                   </option>
