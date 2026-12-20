@@ -24,6 +24,7 @@ import {
 import { BrandLogo } from './BrandLogo';
 import { useAuth } from '@/lib/auth';
 import { subscribeNotifications } from '@/lib/fsm-service';
+import { isSuperAdminUser, subscribePlatformFeatureFlags } from '@/lib/admin-service';
 
 const PRIMARY_NAV = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -41,7 +42,7 @@ const SECONDARY_NAV = [
   { href: '/subscription', label: 'Subscription', icon: CreditCard },
   { href: '/settings', label: 'Business Settings', icon: Settings },
   { href: '/support', label: 'Help & Support', icon: HelpCircle },
-  { href: '/admin', label: 'Owner Admin', icon: ShieldCheck },
+  { href: '/admin', label: 'Owner Admin', icon: ShieldCheck, superAdminOnly: true },
 ];
 
 const MOBILE_BOTTOM_NAV = [
@@ -55,7 +56,11 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
-  const { user, activeBusiness, membership, signInWithGoogle, signOutUser } = useAuth();
+  const [maintenanceBanner, setMaintenanceBanner] = useState<string | null>(null);
+  const { user, userProfile, activeBusiness, membership, signInWithGoogle, signOutUser } = useAuth();
+
+  const isSuperAdmin = isSuperAdminUser(user, userProfile);
+  const visibleSecondaryNav = SECONDARY_NAV.filter((item) => !item.superAdminOnly || isSuperAdmin);
 
   useEffect(() => {
     if (!user || !activeBusiness) {
@@ -66,6 +71,16 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       setUnreadCount(list.filter((n) => !n.isRead).length);
     });
   }, [activeBusiness, user]);
+
+  useEffect(() => {
+    if (!user) {
+      setMaintenanceBanner(null);
+      return;
+    }
+    return subscribePlatformFeatureFlags((flags) => {
+      setMaintenanceBanner(flags.maintenanceBanner);
+    });
+  }, [user]);
 
   const planLabel = activeBusiness?.entitlements.planId === 'pro' ? 'Pro Plan' : 'Free Plan';
 
@@ -102,7 +117,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Sidebar navigation">
           {renderLinks(PRIMARY_NAV)}
           <div className="my-4 border-t border-slate-800" />
-          {renderLinks(SECONDARY_NAV)}
+          {renderLinks(visibleSecondaryNav)}
         </nav>
         <div className="border-t border-slate-800 p-4">
           <div className="rounded-xl bg-slate-900 p-3">
@@ -148,7 +163,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
               {renderLinks(PRIMARY_NAV, () => setDrawerOpen(false))}
               <div className="my-4 border-t border-slate-800" />
-              {renderLinks(SECONDARY_NAV, () => setDrawerOpen(false))}
+              {renderLinks(visibleSecondaryNav, () => setDrawerOpen(false))}
             </nav>
           </div>
         </div>
@@ -156,6 +171,14 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
+        {maintenanceBanner && (
+          <div
+            role="status"
+            className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-xs font-medium text-amber-900"
+          >
+            {maintenanceBanner}
+          </div>
+        )}
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <button

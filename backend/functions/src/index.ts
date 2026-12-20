@@ -42,6 +42,14 @@ import {
 } from './payments/google_play_adapter.js';
 import { processSupportAssistantTurn } from './ai/support_assistant.js';
 import { verifyUnsubscribeToken } from './marketing/email_service.js';
+import {
+  assertSuperAdminAuth,
+  broadcastSystemNotification,
+  rollupPlatformMetricsSnapshot,
+  updatePlatformFeatureFlags,
+  updatePlatformPlansConfig,
+  updateSupportTicketAdmin,
+} from './admin/admin_service.js';
 
 // ---- Secret Manager Definitions (NEVER hardcoded or shipped to clients) ----
 const RAZORPAY_KEY_ID = defineSecret('RAZORPAY_KEY_ID');
@@ -661,5 +669,116 @@ export const unsubscribeMarketingEmail = onRequest(
       updatedAt: nowIso,
     });
     res.status(200).send('You have been unsubscribed from FieldPro marketing emails.');
+  },
+);
+
+// ---- Platform Owner Admin Dashboard & Analytics (Phase 8) ----
+
+function requireSuperAdmin(request: {
+  auth?: { uid?: string; token?: { email?: string; email_verified?: boolean; super_admin?: boolean } };
+}): { uid: string; email: string } {
+  try {
+    return assertSuperAdminAuth(request.auth);
+  } catch (err) {
+    throw new HttpsError(
+      'permission-denied',
+      err instanceof Error ? err.message : 'Super Admin access required.',
+    );
+  }
+}
+
+export const getAdminDashboardSnapshot = onCall({ region: 'us-east1' }, async (request) => {
+  requireSuperAdmin(request);
+  return rollupPlatformMetricsSnapshot(true);
+});
+
+export const adminUpdatePlanConfig = onCall({ region: 'us-east1' }, async (request) => {
+  const admin = requireSuperAdmin(request);
+  const { free, pro } = (request.data ?? {}) as {
+    free?: Parameters<typeof updatePlatformPlansConfig>[0]['free'];
+    pro?: Parameters<typeof updatePlatformPlansConfig>[0]['pro'];
+  };
+  if (!free || !pro) {
+    throw new HttpsError('invalid-argument', 'Both free and pro plan definitions are required.');
+  }
+  try {
+    return await updatePlatformPlansConfig({ actorUid: admin.uid, free, pro });
+  } catch (err) {
+    throw new HttpsError('invalid-argument', err instanceof Error ? err.message : 'Invalid plans');
+  }
+});
+
+export const adminUpdateFeatureFlags = onCall({ region: 'us-east1' }, async (request) => {
+  const admin = requireSuperAdmin(request);
+  const { aiSupportEnabled, referralsEnabled, tamilBetaEnabled, maintenanceBanner } =
+    (request.data ?? {}) as {
+      aiSupportEnabled?: boolean;
+      referralsEnabled?: boolean;
+      tamilBetaEnabled?: boolean;
+      maintenanceBanner?: string | null;
+    };
+  try {
+    return await updatePlatformFeatureFlags({
+      actorUid: admin.uid,
+      aiSupportEnabled: Boolean(aiSupportEnabled),
+      referralsEnabled: Boolean(referralsEnabled),
+      tamilBetaEnabled: Boolean(tamilBetaEnabled),
+      maintenanceBanner: maintenanceBanner ?? null,
+    });
+  } catch (err) {
+    throw new HttpsError('invalid-argument', err instanceof Error ? err.message : 'Invalid flags');
+  }
+});
+
+export const adminRespondSupportTicket = onCall({ region: 'us-east1' }, async (request) => {
+  const admin = requireSuperAdmin(request);
+  const { conversationId, status, replyMessage } = (request.data ?? {}) as {
+    conversationId?: string;
+    status?: 'ai_active' | 'escalated_open' | 'in_review' | 'resolved' | 'closed';
+    replyMessage?: string | null;
+  };
+  if (!conversationId || !status) {
+    throw new HttpsError('invalid-argument', 'conversationId and status are required.');
+  }
+  try {
+    return await updateSupportTicketAdmin({
+      actorUid: admin.uid,
+      conversationId,
+      status,
+      replyMessage,
+    });
+  } catch (err) {
+    throw new HttpsError('internal', err instanceof Error ? err.message : 'Ticket update failed');
+  }
+});
+
+export const adminBroadcastNotification = onCall({ region: 'us-east1' }, async (request) => {
+  const admin = requireSuperAdmin(request);
+  const { title, body, targetPlan, deepLink } = (request.data ?? {}) as {
+    title?: string;
+    body?: string;
+    targetPlan?: 'all' | 'free' | 'pro';
+    deepLink?: string;
+  };
+  if (!title || !body || (targetPlan !== 'all' && targetPlan !== 'free' && targetPlan !== 'pro')) {
+    throw new HttpsError('invalid-argument', 'title, body, and valid targetPlan are required.');
+  }
+  try {
+    return await broadcastSystemNotification({
+      actorUid: admin.uid,
+      title,
+      body,
+      targetPlan,
+      deepLink,
+    });
+  } catch (err) {
+    throw new HttpsError('invalid-argument', err instanceof Error ? err.message : 'Broadcast failed');
+  }
+});
+
+export const rollupDailyPlatformMetrics = onSchedule(
+  { region: 'us-east1', schedule: '0 2 * * *', timeZone: 'UTC' },
+  async () => {
+    await rollupPlatformMetricsSnapshot(true);
   },
 );
