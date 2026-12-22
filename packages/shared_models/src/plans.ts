@@ -54,7 +54,7 @@ export const DEFAULT_PLAN_CONFIG: Record<PlanTier, PlanDefinition> = {
   pro: {
     planId: 'pro',
     displayName: 'Pro',
-    tagline: 'Unlimited growth, team dispatch, custom branding, and automated reminders.',
+    tagline: 'Unlimited users (Admins, Staff & Technicians), custom branding, and automated reminders.',
     trialDays: 7,
     entitlements: {
       planId: 'pro',
@@ -62,7 +62,7 @@ export const DEFAULT_PLAN_CONFIG: Record<PlanTier, PlanDefinition> = {
       maxMonthlyJobs: 10_000, // Fair-use ceiling
       maxMonthlyQuotations: 5_000,
       maxMonthlyInvoices: 5_000,
-      maxTechnicians: 10,
+      maxTechnicians: 999_999, // Unlimited users (Admins, Normal Users & Field Technicians)
       customBranding: true,
       advancedReminders: true,
       detailedReports: true,

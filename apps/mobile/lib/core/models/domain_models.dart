@@ -2,7 +2,7 @@ enum CountryCode { inCountry, us }
 
 enum CurrencyCode { inr, usd }
 
-enum BusinessRole { businessOwner, businessAdmin, technician }
+enum BusinessRole { businessOwner, businessAdmin, staff, technician }
 
 enum PlanTier { free, pro }
 

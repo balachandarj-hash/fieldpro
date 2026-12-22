@@ -46,7 +46,9 @@ export default function JobsPage() {
   const [description, setDescription] = useState('');
 
   const isManager =
-    membership?.role === 'business_owner' || membership?.role === 'business_admin';
+    membership?.role === 'business_owner' ||
+    membership?.role === 'business_admin' ||
+    membership?.role === 'staff';
 
   useEffect(() => {
     if (!activeBusiness || !user) return;

@@ -30,7 +30,7 @@ const PRIMARY_NAV = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/customers', label: 'Customers', icon: Users },
   { href: '/jobs', label: 'Service Jobs', icon: Wrench },
-  { href: '/technicians', label: 'Technicians', icon: HardHat },
+  { href: '/technicians', label: 'Team & Staff', icon: HardHat },
   { href: '/quotations', label: 'Quotations', icon: FileSpreadsheet },
   { href: '/invoices', label: 'Invoices', icon: FileText },
   { href: '/payments', label: 'Payments', icon: Receipt },
@@ -42,7 +42,7 @@ const SECONDARY_NAV = [
   { href: '/subscription', label: 'Subscription', icon: CreditCard },
   { href: '/settings', label: 'Business Settings', icon: Settings },
   { href: '/support', label: 'Help & Support', icon: HelpCircle },
-  { href: '/admin', label: 'Owner Admin', icon: ShieldCheck, superAdminOnly: true },
+  { href: '/admin', label: 'Super Admin', icon: ShieldCheck, superAdminOnly: true },
 ];
 
 const MOBILE_BOTTOM_NAV = [

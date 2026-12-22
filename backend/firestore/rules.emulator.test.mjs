@@ -1169,6 +1169,302 @@ assertDenied('30a. Tenant B listing Tenant A customers blocked', await apiQuery(
 assertDenied('30b. Technician listing all tenant jobs without assignedTechnicianUid blocked', await apiQuery('jobs', [['businessId', bizA]], techTok));
 assertDenied('30c. Owner listing all businesses globally blocked', await apiQuery('businesses', [], ownerTok));
 
+// 31. Company Staff Roles (Admin / Normal User / Technician), Free=1 vs Pro=Unlimited User Limits & Super Admin Company Controls
+console.log('\n=== STAFF ROLES, PLAN USER LIMITS & SUPER ADMIN COMPANY CONTROLS ===');
+const staffUid = 'staff_user_uid_001';
+const staffEmail = 'office@zeroeb.com';
+const staffTok = makeJwt({ user_id: staffUid, sub: staffUid, email: staffEmail, email_verified: true });
+
+// 31a. Free plan blocks adding a 2nd user (Normal User / Admin / Tech)
+assertDenied(
+  '31a. Free plan blocks adding 2nd company user (Normal User staff)',
+  await apiCreate(
+    'memberships',
+    `${bizA}_${staffUid}`,
+    {
+      membershipId: `${bizA}_${staffUid}`,
+      businessId: bizA,
+      uid: staffUid,
+      email: staffEmail,
+      displayName: 'Priya Office Staff',
+      role: 'staff',
+      status: 'active',
+      technicianId: null,
+      invitedByUid: ownerUid,
+      joinedAt: nowIso,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+    ownerTok,
+  ),
+);
+
+// 31b. Super Admin suspends Tenant B, then reactivates Tenant B
+assertPass(
+  '31b. Super Admin suspends Tenant B company',
+  await apiPatch(`businesses/${bizB}`, { status: 'suspended', updatedAt: nowIso }, ['status', 'updatedAt'], adminTok),
+);
+assertDenied(
+  '31c. Suspended Tenant B cannot create customers',
+  await apiCreate(
+    'customers',
+    'cust_susp_b',
+    {
+      customerId: 'cust_susp_b',
+      businessId: bizB,
+      name: 'Blocked Customer',
+      phone: '+15125550101',
+      address: { line1: '2 Main St', city: 'Austin', state: 'TX', postalCode: '78701', country: 'US' },
+      customerType: 'residential',
+      equipmentProfiles: [],
+      totalJobsCount: 0,
+      isArchived: false,
+      createdByUid: otherUid,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+    otherTok,
+  ),
+);
+assertPass(
+  '31d. Super Admin reactivates Tenant B company',
+  await apiPatch(`businesses/${bizB}`, { status: 'active', updatedAt: nowIso }, ['status', 'updatedAt'], adminTok),
+);
+
+// 31e. Super Admin upgrades Tenant A to Pro (Unlimited users: maxTechnicians = 999999)
+assertPass(
+  '31e. Super Admin upgrades Tenant A to Pro (unlimited users)',
+  await apiPatch(
+    `businesses/${bizA}`,
+    {
+      entitlements: {
+        planId: 'pro',
+        status: 'active',
+        maxCustomers: 50000,
+        maxMonthlyJobs: 10000,
+        maxMonthlyQuotations: 5000,
+        maxMonthlyInvoices: 5000,
+        maxTechnicians: 999999,
+        customBranding: true,
+        advancedReminders: true,
+        detailedReports: true,
+        extendedBackup: true,
+      },
+      updatedAt: nowIso,
+    },
+    ['entitlements', 'updatedAt'],
+    adminTok,
+  ),
+);
+
+// 31f. On Pro plan, Business Owner adds Normal User (staff) AND Company Admin freely
+assertPass(
+  '31f. Pro plan owner adds Normal User (staff) seat',
+  await apiCreate(
+    'memberships',
+    `${bizA}_${staffUid}`,
+    {
+      membershipId: `${bizA}_${staffUid}`,
+      businessId: bizA,
+      uid: staffUid,
+      email: staffEmail,
+      displayName: 'Priya Office Staff',
+      role: 'staff',
+      status: 'active',
+      technicianId: null,
+      invitedByUid: ownerUid,
+      joinedAt: nowIso,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+    ownerTok,
+  ),
+);
+assertPass(
+  '31g. Pro plan owner adds Company Admin seat',
+  await apiCreate(
+    'memberships',
+    `${bizA}_admin_staff_02`,
+    {
+      membershipId: `${bizA}_admin_staff_02`,
+      businessId: bizA,
+      uid: 'admin_staff_02',
+      email: 'opsadmin@zeroeb.com',
+      displayName: 'Suresh Ops Admin',
+      role: 'business_admin',
+      status: 'invited',
+      technicianId: null,
+      invitedByUid: ownerUid,
+      joinedAt: null,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+    ownerTok,
+  ),
+);
+
+// 31h. Normal User (staff) can create customers, but CANNOT edit business settings or manage company staff
+assertPass(
+  '31h. Normal User (staff) creates a customer cleanly',
+  await apiCreate(
+    'customers',
+    'cust_by_staff',
+    {
+      customerId: 'cust_by_staff',
+      businessId: bizA,
+      name: 'Anita Sharma',
+      phone: '+919840033333',
+      address: { line1: '22 Adyar', city: 'Chennai', state: 'TN', postalCode: '600020', country: 'IN' },
+      customerType: 'residential',
+      equipmentProfiles: [],
+      totalJobsCount: 0,
+      isArchived: false,
+      createdByUid: staffUid,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+    staffTok,
+  ),
+);
+assertDenied(
+  '31i. Normal User (staff) cannot edit business settings',
+  await apiPatch(`businesses/${bizA}`, { name: 'Hijacked Name', updatedAt: nowIso }, ['name', 'updatedAt'], staffTok),
+);
+assertPass(
+  '31j. Owner updates staff role & revokes access cleanly',
+  await apiPatch(`memberships/${bizA}_admin_staff_02`, { status: 'revoked', updatedAt: nowIso }, ['status', 'updatedAt'], ownerTok),
+);
+
+// 31k. Cross-tenant membership ID spoofing attack (Pro manager targeting victim bizB doc ID) MUST BE 403
+assertDenied(
+  '31k. Cross-tenant membership ID spoofing ({bizB}_{attackerUid} with businessId=bizA)',
+  await apiCreate(
+    'memberships',
+    `${bizB}_${ownerUid}`,
+    {
+      membershipId: `${bizB}_${ownerUid}`,
+      businessId: bizA,
+      uid: ownerUid,
+      email: ownerEmail,
+      displayName: 'Spoofing Attacker',
+      role: 'business_admin',
+      status: 'active',
+      technicianId: null,
+      invitedByUid: ownerUid,
+      joinedAt: nowIso,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+    ownerTok,
+  ),
+);
+
+// 31l. Mutating invitedByUid on membership update MUST BE 403
+assertDenied(
+  '31l. Manager tampering with invitedByUid on staff update',
+  await apiPatch(
+    `memberships/${bizA}_admin_staff_02`,
+    { invitedByUid: 'forged_uid', updatedAt: nowIso },
+    ['invitedByUid', 'updatedAt'],
+    ownerTok,
+  ),
+);
+
+// 31m. Injecting cross-tenant technicianId on membership update MUST BE 403
+assertDenied(
+  '31m. Manager injecting cross-tenant technicianId on staff update',
+  await apiPatch(
+    `memberships/${bizA}_${staffUid}`,
+    { technicianId: 'tech_biz_b_owner', updatedAt: nowIso },
+    ['technicianId', 'updatedAt'],
+    ownerTok,
+  ),
+);
+
+// 31n. Atomic Pro Field Technician invite (membership + technician profile in one batch)
+const proTechUid = 'usr_pro_tech_01';
+const proTechId = 'tech_pro_01';
+assertPass(
+  '31n. Pro plan owner atomically adds Field Technician membership + profile',
+  await apiCommit(
+    [
+      {
+        update: {
+          name: `${BASE_DOC_PATH}/memberships/${bizA}_${proTechUid}`,
+          fields: toFsFields({
+            membershipId: `${bizA}_${proTechUid}`,
+            businessId: bizA,
+            uid: proTechUid,
+            email: 'techpro@zeroeb.com',
+            displayName: 'Karthik Field Tech',
+            role: 'technician',
+            status: 'invited',
+            technicianId: proTechId,
+            invitedByUid: ownerUid,
+            joinedAt: null,
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          }),
+        },
+        currentDocument: { exists: false },
+      },
+      {
+        update: {
+          name: `${BASE_DOC_PATH}/technicians/${proTechId}`,
+          fields: toFsFields({
+            technicianId: proTechId,
+            businessId: bizA,
+            uid: null,
+            name: 'Karthik Field Tech',
+            phone: '+919840099999',
+            email: 'techpro@zeroeb.com',
+            skills: ['Solar', 'HVAC'],
+            availabilityStatus: 'available',
+            activeJobsCount: 0,
+            completedJobsCount: 0,
+            isActive: true,
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          }),
+        },
+        currentDocument: { exists: false },
+      },
+    ],
+    ownerTok,
+  ),
+);
+
+// 31o. Super Admin writes canonical subscription record (valid IN/INR pairing)
+assertPass(
+  '31o. Super Admin syncs canonical subscriptions/{bizA} record',
+  await apiCreate(
+    'subscriptions',
+    bizA,
+    {
+      businessId: bizA,
+      planId: 'pro',
+      billingInterval: 'monthly',
+      provider: 'none',
+      providerCustomerId: null,
+      providerSubscriptionId: null,
+      providerProductId: null,
+      country: 'IN',
+      currency: 'INR',
+      priceMinor: 29900,
+      status: 'active',
+      currentPeriodStart: nowIso,
+      currentPeriodEnd: nowIso,
+      trialEnd: null,
+      gracePeriodEnd: null,
+      cancelAtPeriodEnd: false,
+      canceledAt: null,
+      lastVerifiedAt: nowIso,
+      updatedAt: nowIso,
+    },
+    adminTok,
+  ),
+);
+
 const passed = results.filter((r) => r.pass).length;
 const failed = results.filter((r) => !r.pass).length;
 console.log(`\n=== SUMMARY: ${passed}/${results.length} PASSED, ${failed} FAILED ===`);

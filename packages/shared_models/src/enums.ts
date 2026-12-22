@@ -3,7 +3,7 @@ export type CurrencyCode = 'INR' | 'USD';
 export type SupportedLocale = 'en-IN' | 'en-US' | 'ta-IN';
 
 export type PlatformRole = 'user' | 'super_admin';
-export type BusinessRole = 'business_owner' | 'business_admin' | 'technician';
+export type BusinessRole = 'business_owner' | 'business_admin' | 'staff' | 'technician';
 export type MembershipStatus = 'active' | 'invited' | 'revoked';
 
 export type BusinessCategory =

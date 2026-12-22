@@ -31,7 +31,9 @@ export default function CustomersPage() {
   const [notes, setNotes] = useState('');
 
   const isManager =
-    membership?.role === 'business_owner' || membership?.role === 'business_admin';
+    membership?.role === 'business_owner' ||
+    membership?.role === 'business_admin' ||
+    membership?.role === 'staff';
 
   useEffect(() => {
     if (!activeBusiness) return;

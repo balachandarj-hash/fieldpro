@@ -5,13 +5,15 @@ export type QuotaResource =
   | 'monthly_jobs'
   | 'monthly_quotations'
   | 'monthly_invoices'
-  | 'technicians';
+  | 'technicians'
+  | 'users';
 
 export interface QuotaCheckResult {
   allowed: boolean;
   resource: QuotaResource;
   current: number;
   limit: number;
+  isUnlimited: boolean;
   usagePercent: number;
   isNearLimit: boolean; // >= 80%
   reason?: string;
@@ -21,6 +23,10 @@ const ACTIVE_SUBSCRIPTION_STATUSES = new Set(['active', 'trialing', 'grace_perio
 
 export function isEntitlementActive(entitlements: BusinessEntitlements): boolean {
   return ACTIVE_SUBSCRIPTION_STATUSES.has(entitlements.status);
+}
+
+export function isUnlimitedSeatCap(limit: number): boolean {
+  return limit >= 50_000;
 }
 
 export function evaluateQuota(
@@ -49,23 +55,32 @@ export function evaluateQuota(
       limit = entitlements.maxMonthlyInvoices;
       break;
     case 'technicians':
+    case 'users':
       current = usage.activeTechnicians;
       limit = entitlements.maxTechnicians;
       break;
   }
 
-  const usagePercent = limit > 0 ? Math.min(100, Math.round((current / limit) * 100)) : 100;
-  const allowed = current < limit;
+  const isUnlimited = isUnlimitedSeatCap(limit);
+  const usagePercent = isUnlimited
+    ? 0
+    : limit > 0
+      ? Math.min(100, Math.round((current / limit) * 100))
+      : 100;
+  const allowed = isUnlimited || current < limit;
 
   return {
     allowed,
     resource,
     current,
     limit,
+    isUnlimited,
     usagePercent,
-    isNearLimit: usagePercent >= 80,
+    isNearLimit: !isUnlimited && usagePercent >= 80,
     reason: allowed
       ? undefined
-      : `Plan limit reached (${current}/${limit}) for ${resource.replace('_', ' ')}. Upgrade to FieldPro Pro to continue adding records.`,
+      : resource === 'users' || resource === 'technicians'
+        ? `Free plan allows only ${limit} user. Upgrade to FieldPro Pro to add unlimited Admins, Normal Users, and Field Technicians.`
+        : `Plan limit reached (${current}/${limit}) for ${resource.replace('_', ' ')}. Upgrade to FieldPro Pro to continue adding records.`,
   };
 }

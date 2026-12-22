@@ -164,7 +164,7 @@ describe('@fieldpro/functions Phase 6 payments & entitlement engine', () => {
     const activePro = resolveEntitlementsForStatus('pro', 'active');
     expect(activePro.planId).toBe('pro');
     expect(activePro.customBranding).toBe(true);
-    expect(activePro.maxTechnicians).toBe(10);
+    expect(activePro.maxTechnicians).toBe(999_999);
 
     const gracePro = resolveEntitlementsForStatus('pro', 'grace_period');
     expect(gracePro.planId).toBe('pro');

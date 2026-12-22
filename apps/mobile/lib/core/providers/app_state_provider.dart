@@ -31,6 +31,9 @@ class AppPreferencesState {
   bool get isOwnerOrAdmin =>
       role == BusinessRole.businessOwner || role == BusinessRole.businessAdmin;
 
+  bool get isOperator =>
+      isOwnerOrAdmin || role == BusinessRole.staff;
+
   AppPreferencesState copyWith({
     CountryCode? country,
     String? detectedCountryCode,

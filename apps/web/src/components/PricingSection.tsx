@@ -13,21 +13,21 @@ import { useRegion } from '@/lib/region';
 import { subscribeRuntimePlanConfig } from '@/lib/subscription-service';
 
 const FREE_FEATURES = [
+  '1 user included (Business Owner only)',
   'Up to 25 active customers',
   'Up to 30 service jobs per month',
   'Up to 10 PDF quotations per month',
   'Up to 10 PDF invoices per month',
   'Web + Android offline job sync',
-  'Basic dashboard & service history',
 ];
 
 const PRO_FEATURES = [
+  'Unlimited users (Company Admins, Normal Users & Field Technicians)',
   'Unlimited customers (fair-use policy)',
   'Unlimited service jobs, quotes & invoices',
   'Custom business logo & branded PDFs',
   'Automated AMC & follow-up reminders',
   'Detailed revenue & technician reports',
-  'Additional technician accounts (role-scoped)',
   'Extended 365-day cloud backup retention',
   'One subscription unlocks Web + Android',
 ];

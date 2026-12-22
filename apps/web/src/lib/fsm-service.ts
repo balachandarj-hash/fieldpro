@@ -17,6 +17,7 @@ import {
   type AppNotification,
   type Business,
   type BusinessCategory,
+  type BusinessRole,
   type Customer,
   type CustomerPayment,
   type CustomerPaymentMethod,
@@ -26,6 +27,7 @@ import {
   type JobPriority,
   type JobStatus,
   type Membership,
+  type MembershipStatus,
   type Quotation,
   type QuotationStatus,
   type Reminder,
@@ -938,5 +940,122 @@ export async function markNotificationRead(notificationId: string): Promise<void
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `notifications/${notificationId}`);
+  }
+}
+
+// ---- Company Staff & Roles (Admin, Normal User, Field Technician) ----
+
+export function subscribeBusinessMemberships(
+  businessId: string,
+  onData: (items: Membership[]) => void,
+  onError?: (err: Error) => void,
+): Unsubscribe {
+  const db = getFirebaseDb();
+  const q = query(collection(db, 'memberships'), where('businessId', '==', businessId));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => d.data() as Membership)
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      onData(list);
+    },
+    (err) => onError?.(err),
+  );
+}
+
+export async function addBusinessStaffMember(params: {
+  business: Business;
+  actorUid: string;
+  activeMemberCount: number;
+  displayName: string;
+  email: string;
+  role: Exclude<BusinessRole, 'business_owner'>;
+  phone?: string;
+  skills?: string[];
+}): Promise<Membership> {
+  const isPro =
+    params.business.entitlements.planId === 'pro' &&
+    ['active', 'trialing', 'grace_period'].includes(params.business.entitlements.status) &&
+    params.business.entitlements.maxTechnicians > 1;
+  if (!isPro && params.activeMemberCount >= 1) {
+    throw new Error(
+      'Free plan allows only 1 user (Owner). Upgrade to FieldPro Pro to add unlimited Company Admins, Normal Users, and Field Technicians.',
+    );
+  }
+
+  const cleanEmail = params.email.trim().toLowerCase();
+  const cleanName = params.displayName.trim().slice(0, 120);
+  if (!cleanName || !cleanEmail.includes('@')) {
+    throw new Error('Enter a valid name and email address for the staff member.');
+  }
+
+  const nowIso = new Date().toISOString();
+  const inviteUid = makeId('usr');
+  const membershipId = `${params.business.businessId}_${inviteUid}`;
+  const technicianId = params.role === 'technician' ? makeId('tech') : null;
+
+  const membership: Membership = {
+    membershipId,
+    businessId: params.business.businessId,
+    uid: inviteUid,
+    email: cleanEmail,
+    displayName: cleanName,
+    role: params.role,
+    status: 'invited',
+    technicianId,
+    invitedByUid: params.actorUid,
+    joinedAt: null,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  try {
+    const db = getFirebaseDb();
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'memberships', membershipId), membership);
+    if (params.role === 'technician' && technicianId) {
+      const cleanSkills = (params.skills ?? [])
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .slice(0, 8);
+      const tech: Technician = {
+        technicianId,
+        businessId: params.business.businessId,
+        uid: null,
+        name: cleanName,
+        phone: (params.phone?.trim() || params.business.phone).slice(0, 24),
+        email: cleanEmail,
+        skills: cleanSkills.length > 0 ? cleanSkills : params.business.servicesOffered.slice(0, 3),
+        availabilityStatus: 'available',
+        activeJobsCount: 0,
+        completedJobsCount: 0,
+        isActive: true,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      batch.set(doc(db, 'technicians', technicianId), tech);
+    }
+    await batch.commit();
+    return membership;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `memberships/${membershipId}`);
+  }
+}
+
+export async function updateBusinessStaffMember(params: {
+  membershipId: string;
+  role?: Exclude<BusinessRole, 'business_owner'>;
+  status?: MembershipStatus;
+}): Promise<void> {
+  const payload: Record<string, unknown> = {
+    updatedAt: new Date().toISOString(),
+  };
+  if (params.role) payload.role = params.role;
+  if (params.status) payload.status = params.status;
+  try {
+    await updateDoc(doc(getFirebaseDb(), 'memberships', params.membershipId), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `memberships/${params.membershipId}`);
   }
 }

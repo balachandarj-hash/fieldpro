@@ -56,32 +56,44 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/memberships/$(businessId + '_' + request.auth.uid));
     }
 
+    function isValidMemFor(m, businessId, uid) {
+      return m.businessId == businessId && m.uid == uid && m.status == 'active';
+    }
+
     function isActiveMember(businessId) {
-      return hasMembership(businessId) && membershipDoc(businessId).data.status == 'active';
+      return hasMembership(businessId) && isValidMemFor(membershipDoc(businessId).data, businessId, request.auth.uid);
     }
 
-    function isOwnerMem(m) {
-      return m.status == 'active' && m.role == 'business_owner';
+    function isOwnerMem(m, businessId, uid) {
+      return isValidMemFor(m, businessId, uid) && m.role == 'business_owner';
     }
 
-    function isManagerMem(m) {
-      return m.status == 'active' && m.role in ['business_owner', 'business_admin'];
+    function isManagerMem(m, businessId, uid) {
+      return isValidMemFor(m, businessId, uid) && m.role in ['business_owner', 'business_admin'];
     }
 
-    function isTechMem(m) {
-      return m.status == 'active' && m.role == 'technician';
+    function isOperatorMem(m, businessId, uid) {
+      return isValidMemFor(m, businessId, uid) && m.role in ['business_owner', 'business_admin', 'staff'];
+    }
+
+    function isTechMem(m, businessId, uid) {
+      return isValidMemFor(m, businessId, uid) && m.role == 'technician';
     }
 
     function isBusinessOwner(businessId) {
-      return hasMembership(businessId) && isOwnerMem(membershipDoc(businessId).data);
+      return hasMembership(businessId) && isOwnerMem(membershipDoc(businessId).data, businessId, request.auth.uid);
     }
 
     function isBusinessManager(businessId) {
-      return hasMembership(businessId) && isManagerMem(membershipDoc(businessId).data);
+      return hasMembership(businessId) && isManagerMem(membershipDoc(businessId).data, businessId, request.auth.uid);
+    }
+
+    function isBusinessOperator(businessId) {
+      return hasMembership(businessId) && isOperatorMem(membershipDoc(businessId).data, businessId, request.auth.uid);
     }
 
     function isBusinessTechnician(businessId) {
-      return hasMembership(businessId) && isTechMem(membershipDoc(businessId).data);
+      return hasMembership(businessId) && isTechMem(membershipDoc(businessId).data, businessId, request.auth.uid);
     }
 
     function businessDoc(businessId) {
@@ -89,56 +101,77 @@ service cloud.firestore {
     }
 
     function isActiveBusiness(businessId) {
+      let b = businessDoc(businessId);
       return businessId is string && businessId.size() > 0
-        && businessDoc(businessId).data.status == 'active';
+        && b != null && b.data.status == 'active';
     }
 
     function hasSeatInBiz(b) {
-      return b.status == 'active' && b.usage.activeTechnicians < b.entitlements.maxTechnicians;
+      return b != null && b.data.status == 'active'
+        && b.data.usage.activeTechnicians < b.data.entitlements.maxTechnicians;
     }
 
     function hasTechnicianSeatAvailable(businessId) {
       return businessId is string && businessId.size() > 0
-        && hasSeatInBiz(businessDoc(businessId).data);
+        && hasSeatInBiz(businessDoc(businessId));
+    }
+
+    function isPaidMultiUserBiz(b) {
+      return b != null && b.data.status == 'active'
+        && b.data.entitlements.planId == 'pro'
+        && b.data.entitlements.status in ['active', 'trialing', 'grace_period']
+        && b.data.entitlements.maxTechnicians > 1;
+    }
+
+    function hasPaidMultiUserSeat(businessId) {
+      return businessId is string && businessId.size() > 0
+        && isPaidMultiUserBiz(businessDoc(businessId));
     }
 
     function isActiveBizWithCurrency(b, currency) {
-      return b.status == 'active' && b.currency == currency;
+      return b != null && b.data.status == 'active' && b.data.currency == currency;
     }
 
     function businessCurrencyMatches(businessId, currency) {
       return businessId is string && businessId.size() > 0
-        && isActiveBizWithCurrency(businessDoc(businessId).data, currency);
+        && isActiveBizWithCurrency(businessDoc(businessId), currency);
     }
 
     function isUidActiveMember(uid, businessId) {
+      let m = get(/databases/$(database)/documents/memberships/$(businessId + '_' + uid));
       return uid is string && uid.size() > 0
-        && get(/databases/$(database)/documents/memberships/$(businessId + '_' + uid)).data.status == 'active';
+        && businessId is string && businessId.size() > 0
+        && m != null && isValidMemFor(m.data, businessId, uid);
     }
 
     function customerBelongsToBusiness(customerId, businessId) {
+      let c = get(/databases/$(database)/documents/customers/$(customerId));
       return customerId is string && customerId.size() > 0
-        && get(/databases/$(database)/documents/customers/$(customerId)).data.businessId == businessId;
+        && c != null && c.data.businessId == businessId;
     }
 
     function jobBelongsToBusiness(jobId, businessId) {
+      let j = get(/databases/$(database)/documents/jobs/$(jobId));
       return jobId is string && jobId.size() > 0
-        && get(/databases/$(database)/documents/jobs/$(jobId)).data.businessId == businessId;
+        && j != null && j.data.businessId == businessId;
     }
 
     function quotationBelongsToBusiness(quotationId, businessId) {
+      let q = get(/databases/$(database)/documents/quotations/$(quotationId));
       return quotationId is string && quotationId.size() > 0
-        && get(/databases/$(database)/documents/quotations/$(quotationId)).data.businessId == businessId;
+        && q != null && q.data.businessId == businessId;
     }
 
     function invoiceBelongsToBusiness(invoiceId, businessId) {
+      let inv = get(/databases/$(database)/documents/invoices/$(invoiceId));
       return invoiceId is string && invoiceId.size() > 0
-        && get(/databases/$(database)/documents/invoices/$(invoiceId)).data.businessId == businessId;
+        && inv != null && inv.data.businessId == businessId;
     }
 
     function invoiceBelongsToBusinessAfter(invoiceId, businessId) {
+      let inv = getAfter(/databases/$(database)/documents/invoices/$(invoiceId));
       return invoiceId is string && invoiceId.size() > 0
-        && getAfter(/databases/$(database)/documents/invoices/$(invoiceId)).data.businessId == businessId;
+        && inv != null && inv.data.businessId == businessId;
     }
 
     function technicianMatchesAssignment(tech, businessId, assignedUid) {
@@ -151,6 +184,7 @@ service cloud.firestore {
       return tid == null
         ? tuid == null
         : (tid is string && tid.size() > 0
+          && exists(/databases/$(database)/documents/technicians/$(tid))
           && technicianMatchesAssignment(get(/databases/$(database)/documents/technicians/$(tid)).data, businessId, tuid)
           && (tuid == null || isUidActiveMember(tuid, businessId)));
     }
@@ -171,8 +205,13 @@ service cloud.firestore {
       return v is string && v.size() > 0 && v.size() <= m;
     }
 
+    function ts(v) {
+      return v is string && v.size() <= 40;
+    }
+
     function optStr(d, k, m) {
-      return !(k in d) || d[k] == null || (d[k] is string && d[k].size() <= m);
+      let v = d.get(k, null);
+      return v == null || (v is string && v.size() <= m);
     }
 
     function isValidEmail(email) {
@@ -210,9 +249,9 @@ service cloud.firestore {
         && isBoundedStringList(d.fcmTokens, 0, 5, 512)
         && d.marketingConsent is map
         && d.marketingConsent.keys().hasOnly(['emailOptIn', 'updatedAt'])
-        && d.marketingConsent.emailOptIn is bool && d.marketingConsent.updatedAt is string
+        && d.marketingConsent.emailOptIn is bool && str(d.marketingConsent.updatedAt, 40)
         && d.onboardingCompleted is bool
-        && d.createdAt is string && d.updatedAt is string;
+        && str(d.createdAt, 40) && str(d.updatedAt, 40);
     }
 
     function isValidBusinessBase(d) {
@@ -223,6 +262,7 @@ service cloud.firestore {
           'referralCode', 'referredByCode', 'acquisitionSource', 'status',
           'createdAt', 'updatedAt'
         ])
+        && str(d.businessId, 128) && str(d.ownerUid, 128)
         && str(d.name, 120)
         && d.category in [
           'hvac', 'ac_repair', 'hvac_install', 'plumbing', 'electrical', 'solar',
@@ -251,7 +291,7 @@ service cloud.firestore {
         && str(d.referralCode, 32) && optStr(d, 'referredByCode', 32)
         && d.acquisitionSource in ['organic', 'referral', 'campaign', 'direct']
         && d.status in ['active', 'suspended', 'pending_deletion']
-        && d.createdAt is string && d.updatedAt is string;
+        && str(d.createdAt, 40) && str(d.updatedAt, 40);
     }
 
     function isValidNewFreeBusiness(d) {
@@ -280,17 +320,20 @@ service cloud.firestore {
           'role', 'status', 'technicianId', 'invitedByUid', 'joinedAt',
           'createdAt', 'updatedAt'
         ])
-        && str(d.businessId, 128) && isValidEmail(d.email) && str(d.displayName, 120)
-        && d.role in ['business_owner', 'business_admin', 'technician']
+        && str(d.membershipId, 260) && str(d.businessId, 128) && str(d.uid, 128)
+        && isValidEmail(d.email) && str(d.displayName, 120)
+        && d.role in ['business_owner', 'business_admin', 'staff', 'technician']
         && d.status in ['active', 'invited', 'revoked']
         && optStr(d, 'technicianId', 128) && optStr(d, 'invitedByUid', 128) && optStr(d, 'joinedAt', 40)
-        && d.createdAt is string && d.updatedAt is string;
+        && str(d.createdAt, 40) && str(d.updatedAt, 40);
     }
 
     function isValidEquipmentItem(it) {
       return it is map
         && it.keys().hasOnly(['id', 'type', 'brand', 'model', 'serialNumber', 'capacity', 'installedDate'])
-        && str(it.id, 64) && str(it.type, 60) && str(it.brand, 60);
+        && str(it.id, 64) && str(it.type, 60) && str(it.brand, 60)
+        && optStr(it, 'model', 80) && optStr(it, 'serialNumber', 80)
+        && optStr(it, 'capacity', 40) && optStr(it, 'installedDate', 40);
     }
 
     function isValidCustomer(d) {
@@ -300,6 +343,7 @@ service cloud.firestore {
           'totalJobsCount', 'lastServiceAt', 'isArchived', 'createdByUid',
           'createdAt', 'updatedAt'
         ])
+        && str(d.businessId, 128) && str(d.createdByUid, 128)
         && str(d.name, 120) && str(d.phone, 24)
         && optStr(d, 'alternatePhone', 24)
         && (!('email' in d) || d.email == null || d.email == '' || isValidEmail(d.email))
@@ -313,7 +357,7 @@ service cloud.firestore {
         && d.totalJobsCount is int && d.totalJobsCount >= 0
         && optStr(d, 'lastServiceAt', 40)
         && d.isArchived is bool
-        && d.createdAt is string && d.updatedAt is string;
+        && str(d.createdAt, 40) && str(d.updatedAt, 40);
     }
 
     function isValidTechnician(d) {
@@ -322,6 +366,7 @@ service cloud.firestore {
           'availabilityStatus', 'activeJobsCount', 'completedJobsCount',
           'isActive', 'createdAt', 'updatedAt'
         ])
+        && str(d.businessId, 128)
         && optStr(d, 'uid', 128)
         && str(d.name, 120) && str(d.phone, 24) && isValidEmail(d.email)
         && isBoundedStringList(d.skills, 0, 8, 60)
@@ -329,18 +374,21 @@ service cloud.firestore {
         && d.activeJobsCount is int && d.activeJobsCount >= 0
         && d.completedJobsCount is int && d.completedJobsCount >= 0
         && d.isActive is bool
-        && d.createdAt is string && d.updatedAt is string;
+        && str(d.createdAt, 40) && str(d.updatedAt, 40);
     }
 
     function isValidChecklistItem(it) {
       return it is map && it.keys().hasOnly(['id', 'label', 'completed'])
-        && it.id is string && it.label is string && it.label.size() <= 140 && it.completed is bool;
+        && it.id is string && it.id.size() <= 64
+        && it.label is string && it.label.size() <= 140 && it.completed is bool;
     }
 
     function isValidJobPhoto(p) {
       return p is map && p.keys().hasOnly(['storagePath', 'caption', 'uploadedAt', 'uploadedByUid'])
         && p.storagePath is string && p.storagePath.size() <= 300
-        && p.uploadedAt is string && p.uploadedByUid is string;
+        && (!('caption' in p) || p.caption == null || (p.caption is string && p.caption.size() <= 200))
+        && p.uploadedAt is string && p.uploadedAt.size() <= 40
+        && p.uploadedByUid is string && p.uploadedByUid.size() <= 128;
     }
 
     function isValidJob(d) {
@@ -357,11 +405,14 @@ service cloud.firestore {
         && d.customerNameSnapshot is string && d.customerNameSnapshot.size() <= 120
         && d.customerPhoneSnapshot is string && d.customerPhoneSnapshot.size() <= 24
         && d.serviceAddressSnapshot is string && d.serviceAddressSnapshot.size() <= 300
-        && str(d.title, 140) && str(d.serviceCategory, 60)
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 140
+        && d.serviceCategory is string && d.serviceCategory.size() <= 60
         && d.description is string && d.description.size() <= 2000
         && d.priority in ['low', 'normal', 'high', 'urgent']
         && d.status in ['scheduled', 'en_route', 'in_progress', 'completed', 'canceled']
-        && d.scheduledStartAt is string
+        && optStr(d, 'assignedTechnicianName', 120)
+        && d.scheduledStartAt is string && d.scheduledStartAt.size() <= 40
+        && optStr(d, 'scheduledEndAt', 40) && optStr(d, 'startedAt', 40) && optStr(d, 'completedAt', 40)
         && d.checklist is list && d.checklist.size() <= 8
         && (d.checklist.size() == 0 || isValidChecklistItem(d.checklist[0]))
         && d.beforePhotos is list && d.beforePhotos.size() <= 5
@@ -369,7 +420,8 @@ service cloud.firestore {
         && d.afterPhotos is list && d.afterPhotos.size() <= 5
         && (d.afterPhotos.size() == 0 || isValidJobPhoto(d.afterPhotos[0]))
         && optStr(d, 'technicianNotes', 2000)
-        && d.createdAt is string && d.updatedAt is string;
+        && d.createdAt is string && d.createdAt.size() <= 40
+        && d.updatedAt is string && d.updatedAt.size() <= 40;
     }
 
     function isValidLineItem(it) {
@@ -399,9 +451,9 @@ service cloud.firestore {
         && d.taxTotalMinor is int && d.taxTotalMinor >= 0 && d.taxTotalMinor <= 10000000000
         && d.grandTotalMinor is int && d.grandTotalMinor >= 0 && d.grandTotalMinor <= 10000000000
         && d.status in ['draft', 'sent', 'approved', 'rejected', 'expired', 'converted']
-        && d.validUntil is string
+        && ts(d.validUntil)
         && optStr(d, 'notes', 1000) && optStr(d, 'pdfStoragePath', 300)
-        && d.createdAt is string && d.updatedAt is string;
+        && ts(d.createdAt) && ts(d.updatedAt);
     }
 
     function isValidInvoice(d) {
@@ -415,7 +467,7 @@ service cloud.firestore {
         && str(d.invoiceNumber, 40) && str(d.customerNameSnapshot, 120)
         && d.currency in ['INR', 'USD']
         && d.lineItems is list && d.lineItems.size() >= 1 && d.lineItems.size() <= 10
-        && isValidLineItem(d.lineItems[0]) && isValidLineItem(d.lineItems[d.lineItems.size() - 1])
+        && isValidLineItem(d.lineItems[0])
         && d.subtotalMinor is int && d.subtotalMinor >= 0 && d.subtotalMinor <= 10000000000
         && d.discountMinor is int && d.discountMinor >= 0 && d.discountMinor <= 10000000000
         && d.taxTotalMinor is int && d.taxTotalMinor >= 0 && d.taxTotalMinor <= 10000000000
@@ -423,9 +475,9 @@ service cloud.firestore {
         && d.amountPaidMinor is int && d.amountPaidMinor >= 0 && d.amountPaidMinor <= 10000000000
         && d.amountDueMinor is int && d.amountDueMinor >= 0 && d.amountDueMinor <= 10000000000
         && d.status in ['draft', 'sent', 'partially_paid', 'paid', 'overdue', 'void']
-        && d.issuedAt is string && d.dueAt is string
+        && ts(d.issuedAt) && ts(d.dueAt) && optStr(d, 'paidAt', 40)
         && optStr(d, 'notes', 1000) && optStr(d, 'pdfStoragePath', 300)
-        && d.createdAt is string && d.updatedAt is string;
+        && ts(d.createdAt) && ts(d.updatedAt);
     }
 
     function isValidPayment(d) {
@@ -438,7 +490,7 @@ service cloud.firestore {
         && d.amountMinor is int && d.amountMinor > 0 && d.amountMinor <= 10000000000
         && d.method in ['cash', 'upi', 'bank_transfer', 'card', 'check', 'other']
         && optStr(d, 'referenceNumber', 80) && optStr(d, 'notes', 500)
-        && d.paidAt is string && d.createdAt is string;
+        && ts(d.paidAt) && ts(d.createdAt);
     }
 
     function paymentMatchesInvoice(pay, inv) {
@@ -456,11 +508,11 @@ service cloud.firestore {
           'sentAt', 'createdByUid', 'createdAt', 'updatedAt'
         ])
         && d.type in ['service_followup', 'amc_renewal', 'invoice_due', 'job_upcoming']
-        && str(d.title, 140) && str(d.message, 500) && d.dueAt is string
+        && str(d.title, 140) && str(d.message, 500) && ts(d.dueAt) && optStr(d, 'sentAt', 40)
         && d.channels is list && d.channels.size() >= 1 && d.channels.size() <= 3
         && d.channels.hasOnly(['push', 'email', 'in_app'])
         && d.status in ['pending', 'sent', 'completed', 'dismissed']
-        && d.createdAt is string && d.updatedAt is string;
+        && ts(d.createdAt) && ts(d.updatedAt);
     }
 
     function isValidSupportConversation(d) {
@@ -469,12 +521,13 @@ service cloud.firestore {
           'category', 'status', 'priority', 'escalatedReason',
           'assignedAdminUid', 'createdAt', 'updatedAt'
         ])
+        && str(d.businessId, 128) && str(d.userUid, 128)
         && optStr(d, 'ticketNumber', 32) && str(d.subject, 140)
         && d.category in ['how_to', 'billing_dispute', 'refund', 'security_incident', 'account_ownership', 'technical_issue']
         && d.status in ['ai_active', 'escalated_open', 'in_review', 'resolved', 'closed']
         && d.priority in ['low', 'normal', 'high', 'critical']
         && optStr(d, 'escalatedReason', 500) && optStr(d, 'assignedAdminUid', 128)
-        && d.createdAt is string && d.updatedAt is string;
+        && ts(d.createdAt) && ts(d.updatedAt);
     }
 
     function isValidSupportMessage(d) {
@@ -482,7 +535,7 @@ service cloud.firestore {
         && d.sender in ['user', 'ai_assistant', 'support_agent']
         && str(d.content, 4000)
         && isBoundedStringList(d.citations, 0, 5, 200)
-        && d.createdAt is string;
+        && ts(d.createdAt);
     }
 
     function canReadSupportConv(c) {
@@ -540,12 +593,54 @@ service cloud.firestore {
       return (configId == 'feature_flags'
           && d.keys().hasOnly(['aiSupportEnabled', 'referralsEnabled', 'tamilBetaEnabled', 'maintenanceBanner', 'updatedAt'])
           && d.aiSupportEnabled is bool && d.referralsEnabled is bool && d.tamilBetaEnabled is bool
-          && optStr(d, 'maintenanceBanner', 240) && d.updatedAt is string)
+          && optStr(d, 'maintenanceBanner', 240) && str(d.updatedAt, 40))
         || (configId == 'plans'
           && d.keys().hasOnly(['free', 'pro', 'updatedAt'])
           && isValidPlanTierMap(d.free, 'free')
           && isValidPlanTierMap(d.pro, 'pro')
-          && d.updatedAt is string);
+          && str(d.updatedAt, 40));
+    }
+
+    function isValidBusinessEntitlements(e) {
+      return e is map
+        && e.keys().hasOnly([
+          'planId', 'status', 'maxCustomers', 'maxMonthlyJobs',
+          'maxMonthlyQuotations', 'maxMonthlyInvoices', 'maxTechnicians',
+          'customBranding', 'advancedReminders', 'detailedReports', 'extendedBackup'
+        ])
+        && e.planId in ['free', 'pro']
+        && e.status in ['active', 'trialing', 'past_due', 'grace_period', 'canceled', 'expired']
+        && e.maxCustomers is int && e.maxCustomers >= 1
+        && e.maxMonthlyJobs is int && e.maxMonthlyJobs >= 1
+        && e.maxMonthlyQuotations is int && e.maxMonthlyQuotations >= 1
+        && e.maxMonthlyInvoices is int && e.maxMonthlyInvoices >= 1
+        && e.maxTechnicians is int && e.maxTechnicians >= 1
+        && e.customBranding is bool && e.advancedReminders is bool
+        && e.detailedReports is bool && e.extendedBackup is bool;
+    }
+
+    function isValidSubscription(d) {
+      return d.keys().hasOnly([
+          'businessId', 'planId', 'billingInterval', 'provider',
+          'providerCustomerId', 'providerSubscriptionId', 'providerProductId',
+          'country', 'currency', 'priceMinor', 'status',
+          'currentPeriodStart', 'currentPeriodEnd', 'trialEnd', 'gracePeriodEnd',
+          'cancelAtPeriodEnd', 'canceledAt', 'lastVerifiedAt', 'updatedAt'
+        ])
+        && str(d.businessId, 128)
+        && d.planId in ['free', 'pro']
+        && d.billingInterval in ['none', 'monthly', 'annual']
+        && d.provider in ['none', 'razorpay', 'stripe', 'google_play']
+        && optStr(d, 'providerCustomerId', 128)
+        && optStr(d, 'providerSubscriptionId', 128)
+        && optStr(d, 'providerProductId', 128)
+        && ((d.country == 'IN' && d.currency == 'INR') || (d.country == 'US' && d.currency == 'USD'))
+        && d.priceMinor is int && d.priceMinor >= 0 && d.priceMinor <= 100000000
+        && d.status in ['active', 'trialing', 'past_due', 'grace_period', 'canceled', 'expired']
+        && optStr(d, 'currentPeriodStart', 40) && optStr(d, 'currentPeriodEnd', 40)
+        && optStr(d, 'trialEnd', 40) && optStr(d, 'gracePeriodEnd', 40)
+        && d.cancelAtPeriodEnd is bool && optStr(d, 'canceledAt', 40)
+        && str(d.lastVerifiedAt, 40) && str(d.updatedAt, 40);
     }
 
     // ---- Collection Rules ----
@@ -574,55 +669,82 @@ service cloud.firestore {
         && request.resource.data.businessId == businessId
         && request.resource.data.ownerUid == request.auth.uid
         && isValidNewFreeBusiness(request.resource.data);
-      allow update: if isBusinessManager(businessId)
-        && resource.data.status == 'active'
-        && isValidBusinessBase(request.resource.data)
-        && (resource.data.entitlements.customBranding == true
-          || request.resource.data.documentSettings.get('logoStoragePath', null) == null
-          || request.resource.data.documentSettings.get('logoStoragePath', null)
-            == resource.data.documentSettings.get('logoStoragePath', null))
-        && areImmutableFieldsUnchanged([
-          'businessId', 'ownerUid', 'country', 'currency', 'entitlements', 'usage',
-          'referralCode', 'referredByCode', 'acquisitionSource', 'status', 'createdAt'
-        ]);
+      allow update: if (isAdmin()
+          && isValidBusinessBase(request.resource.data)
+          && isValidBusinessEntitlements(request.resource.data.entitlements)
+          && areImmutableFieldsUnchanged(['businessId', 'ownerUid', 'country', 'currency', 'createdAt']))
+        || (isBusinessManager(businessId)
+          && resource.data.status == 'active'
+          && isValidBusinessBase(request.resource.data)
+          && (resource.data.entitlements.customBranding == true
+            || request.resource.data.documentSettings.get('logoStoragePath', null) == null
+            || request.resource.data.documentSettings.get('logoStoragePath', null)
+              == resource.data.documentSettings.get('logoStoragePath', null))
+          && areImmutableFieldsUnchanged([
+            'businessId', 'ownerUid', 'country', 'currency', 'entitlements', 'usage',
+            'referralCode', 'referredByCode', 'acquisitionSource', 'status', 'createdAt'
+          ]));
       allow delete: if false;
     }
 
     match /memberships/{membershipId} {
       allow get, list: if isAdmin()
         || (isVerifiedUser() && (resource.data.uid == request.auth.uid || isBusinessManager(resource.data.businessId)));
-      allow create: if isVerifiedUser()
-        && isValidMembership(request.resource.data)
-        && membershipId == request.resource.data.businessId + '_' + request.auth.uid
+      allow create: if isValidMembership(request.resource.data)
         && request.resource.data.membershipId == membershipId
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.email == request.auth.token.email
-        && request.resource.data.role == 'business_owner'
-        && request.resource.data.status == 'active'
-        && request.resource.data.get('invitedByUid', null) == null
-        && !exists(/databases/$(database)/documents/businesses/$(request.resource.data.businessId))
-        && existsAfter(/databases/$(database)/documents/businesses/$(request.resource.data.businessId))
-        && getAfter(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)).data.ownerUid == request.auth.uid
-        && (request.resource.data.get('technicianId', null) == null
-          || (existsAfter(/databases/$(database)/documents/technicians/$(request.resource.data.technicianId))
-            && technicianMatchesAssignment(
-              getAfter(/databases/$(database)/documents/technicians/$(request.resource.data.technicianId)).data,
-              request.resource.data.businessId,
-              request.auth.uid
-            )));
-      allow update, delete: if false;
+        && membershipId == request.resource.data.businessId + '_' + request.resource.data.uid
+        && (isAdmin()
+          || (isVerifiedUser()
+            && request.resource.data.uid == request.auth.uid
+            && request.resource.data.email == request.auth.token.email
+            && request.resource.data.role == 'business_owner'
+            && request.resource.data.status == 'active'
+            && request.resource.data.get('invitedByUid', null) == null
+            && !exists(/databases/$(database)/documents/businesses/$(request.resource.data.businessId))
+            && existsAfter(/databases/$(database)/documents/businesses/$(request.resource.data.businessId))
+            && getAfter(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)).data.ownerUid == request.auth.uid
+            && (request.resource.data.get('technicianId', null) == null
+              || (existsAfter(/databases/$(database)/documents/technicians/$(request.resource.data.technicianId))
+                && technicianMatchesAssignment(
+                  getAfter(/databases/$(database)/documents/technicians/$(request.resource.data.technicianId)).data,
+                  request.resource.data.businessId,
+                  request.auth.uid
+                ))))
+          || (isBusinessManager(request.resource.data.businessId)
+            && hasPaidMultiUserSeat(request.resource.data.businessId)
+            && request.resource.data.role in ['business_admin', 'staff', 'technician']
+            && request.resource.data.status in ['active', 'invited']
+            && request.resource.data.get('invitedByUid', null) == request.auth.uid
+            && (request.resource.data.get('technicianId', null) == null
+              || (existsAfter(/databases/$(database)/documents/technicians/$(request.resource.data.technicianId))
+                && getAfter(/databases/$(database)/documents/technicians/$(request.resource.data.technicianId)).data.businessId == request.resource.data.businessId))));
+      allow update: if isValidMembership(request.resource.data)
+        && areImmutableFieldsUnchanged(['membershipId', 'businessId', 'uid', 'invitedByUid', 'createdAt'])
+        && (isAdmin()
+          || (isBusinessManager(resource.data.businessId)
+            && isActiveBusiness(resource.data.businessId)
+            && resource.data.role != 'business_owner'
+            && request.resource.data.role in ['business_admin', 'staff', 'technician']
+            && areImmutableFieldsUnchanged(['email'])
+            && (request.resource.data.get('technicianId', null) == null
+              || request.resource.data.get('technicianId', null) == resource.data.get('technicianId', null)
+              || (exists(/databases/$(database)/documents/technicians/$(request.resource.data.technicianId))
+                && get(/databases/$(database)/documents/technicians/$(request.resource.data.technicianId)).data.businessId == resource.data.businessId))
+            && (request.resource.data.status == 'revoked'
+              || hasPaidMultiUserSeat(resource.data.businessId))));
+      allow delete: if false;
     }
 
     match /customers/{customerId} {
       allow get, list: if isAdmin() || isActiveMember(resource.data.businessId);
-      allow create: if isBusinessManager(request.resource.data.businessId)
+      allow create: if isBusinessOperator(request.resource.data.businessId)
         && isActiveBusiness(request.resource.data.businessId)
         && request.resource.data.customerId == customerId
         && request.resource.data.createdByUid == request.auth.uid
         && request.resource.data.totalJobsCount == 0
         && request.resource.data.isArchived == false
         && isValidCustomer(request.resource.data);
-      allow update: if isBusinessManager(resource.data.businessId)
+      allow update: if isBusinessOperator(resource.data.businessId)
         && isActiveBusiness(resource.data.businessId)
         && isValidCustomer(request.resource.data)
         && areImmutableFieldsUnchanged(['customerId', 'businessId', 'totalJobsCount', 'createdByUid', 'createdAt']);
@@ -631,16 +753,17 @@ service cloud.firestore {
 
     match /technicians/{technicianId} {
       allow get: if isAdmin()
-        || isBusinessManager(resource.data.businessId)
+        || isBusinessOperator(resource.data.businessId)
         || (isBusinessTechnician(resource.data.businessId) && resource.data.get('uid', '') == request.auth.uid);
       allow list: if isAdmin()
-        || isBusinessManager(resource.data.businessId)
+        || isBusinessOperator(resource.data.businessId)
         || (isBusinessTechnician(resource.data.businessId) && resource.data.uid == request.auth.uid);
       allow create: if isValidTechnician(request.resource.data)
         && request.resource.data.technicianId == technicianId
         && request.resource.data.activeJobsCount == 0
         && request.resource.data.completedJobsCount == 0
-        && ((isBusinessManager(request.resource.data.businessId)
+        && (isAdmin()
+          || (isBusinessManager(request.resource.data.businessId)
             && hasTechnicianSeatAvailable(request.resource.data.businessId)
             && (request.resource.data.get('uid', null) == null
               || isUidActiveMember(request.resource.data.uid, request.resource.data.businessId)))
@@ -653,31 +776,32 @@ service cloud.firestore {
             && getAfter(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)).data.ownerUid == request.auth.uid
             && existsAfter(/databases/$(database)/documents/memberships/$(request.resource.data.businessId + '_' + request.auth.uid))
             && getAfter(/databases/$(database)/documents/memberships/$(request.resource.data.businessId + '_' + request.auth.uid)).data.technicianId == technicianId));
-      allow update: if isBusinessManager(resource.data.businessId)
-        && isActiveBusiness(resource.data.businessId)
-        && isValidTechnician(request.resource.data)
-        && (resource.data.isActive == true
-          || request.resource.data.isActive == false
-          || hasTechnicianSeatAvailable(resource.data.businessId))
-        && (request.resource.data.get('uid', null) == null
-          || request.resource.data.get('uid', null) == resource.data.get('uid', null)
-          || isUidActiveMember(request.resource.data.uid, resource.data.businessId))
+      allow update: if isValidTechnician(request.resource.data)
         && areImmutableFieldsUnchanged([
           'technicianId', 'businessId', 'activeJobsCount', 'completedJobsCount', 'createdAt'
-        ]);
+        ])
+        && (isAdmin()
+          || (isBusinessManager(resource.data.businessId)
+            && isActiveBusiness(resource.data.businessId)
+            && (resource.data.isActive == true
+              || request.resource.data.isActive == false
+              || hasTechnicianSeatAvailable(resource.data.businessId))
+            && (request.resource.data.get('uid', null) == null
+              || request.resource.data.get('uid', null) == resource.data.get('uid', null)
+              || isUidActiveMember(request.resource.data.uid, resource.data.businessId))));
       allow delete: if false;
     }
 
     match /jobs/{jobId} {
       allow get: if isAdmin()
-        || isBusinessManager(resource.data.businessId)
+        || isBusinessOperator(resource.data.businessId)
         || (isBusinessTechnician(resource.data.businessId)
           && resource.data.get('assignedTechnicianUid', '') == request.auth.uid);
       allow list: if isAdmin()
-        || isBusinessManager(resource.data.businessId)
+        || isBusinessOperator(resource.data.businessId)
         || (isBusinessTechnician(resource.data.businessId)
           && resource.data.assignedTechnicianUid == request.auth.uid);
-      allow create: if isBusinessManager(request.resource.data.businessId)
+      allow create: if isBusinessOperator(request.resource.data.businessId)
         && isActiveBusiness(request.resource.data.businessId)
         && request.resource.data.jobId == jobId
         && request.resource.data.createdByUid == request.auth.uid
@@ -691,7 +815,7 @@ service cloud.firestore {
       allow update: if isActiveBusiness(resource.data.businessId)
         && isValidJob(request.resource.data)
         && areImmutableFieldsUnchanged(['jobId', 'businessId', 'jobNumber', 'customerId', 'createdByUid', 'createdAt'])
-        && ((isBusinessManager(resource.data.businessId)
+        && ((isBusinessOperator(resource.data.businessId)
             && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['assignedTechnicianId', 'assignedTechnicianUid'])
               || technicianAssignmentConsistent(request.resource.data, resource.data.businessId))
             && (request.resource.data.get('quotationId', null) == null
@@ -710,8 +834,8 @@ service cloud.firestore {
     }
 
     match /quotations/{quotationId} {
-      allow get, list: if isAdmin() || isBusinessManager(resource.data.businessId);
-      allow create: if isBusinessManager(request.resource.data.businessId)
+      allow get, list: if isAdmin() || isBusinessOperator(resource.data.businessId);
+      allow create: if isBusinessOperator(request.resource.data.businessId)
         && businessCurrencyMatches(request.resource.data.businessId, request.resource.data.currency)
         && request.resource.data.quotationId == quotationId
         && request.resource.data.createdByUid == request.auth.uid
@@ -721,7 +845,7 @@ service cloud.firestore {
         && customerBelongsToBusiness(request.resource.data.customerId, request.resource.data.businessId)
         && (request.resource.data.get('jobId', null) == null
           || jobBelongsToBusiness(request.resource.data.jobId, request.resource.data.businessId));
-      allow update: if isBusinessManager(resource.data.businessId)
+      allow update: if isBusinessOperator(resource.data.businessId)
         && isActiveBusiness(resource.data.businessId)
         && isValidQuotation(request.resource.data)
         && areImmutableFieldsUnchanged([
@@ -736,8 +860,8 @@ service cloud.firestore {
     }
 
     match /invoices/{invoiceId} {
-      allow get, list: if isAdmin() || isBusinessManager(resource.data.businessId);
-      allow create: if isBusinessManager(request.resource.data.businessId)
+      allow get, list: if isAdmin() || isBusinessOperator(resource.data.businessId);
+      allow create: if isBusinessOperator(request.resource.data.businessId)
         && businessCurrencyMatches(request.resource.data.businessId, request.resource.data.currency)
         && request.resource.data.invoiceId == invoiceId
         && request.resource.data.createdByUid == request.auth.uid
@@ -747,7 +871,7 @@ service cloud.firestore {
           || jobBelongsToBusiness(request.resource.data.jobId, request.resource.data.businessId))
         && (request.resource.data.get('quotationId', null) == null
           || quotationBelongsToBusiness(request.resource.data.quotationId, request.resource.data.businessId));
-      allow update: if isBusinessManager(resource.data.businessId)
+      allow update: if isBusinessOperator(resource.data.businessId)
         && isActiveBusiness(resource.data.businessId)
         && isValidInvoice(request.resource.data)
         && areImmutableFieldsUnchanged([
@@ -758,8 +882,8 @@ service cloud.firestore {
     }
 
     match /payments/{paymentId} {
-      allow get, list: if isAdmin() || isBusinessManager(resource.data.businessId);
-      allow create: if isBusinessManager(request.resource.data.businessId)
+      allow get, list: if isAdmin() || isBusinessOperator(resource.data.businessId);
+      allow create: if isBusinessOperator(request.resource.data.businessId)
         && businessCurrencyMatches(request.resource.data.businessId, request.resource.data.currency)
         && request.resource.data.paymentId == paymentId
         && request.resource.data.recordedByUid == request.auth.uid
@@ -774,9 +898,9 @@ service cloud.firestore {
 
     match /reminders/{reminderId} {
       allow get, list: if isAdmin()
-        || isBusinessManager(resource.data.businessId)
+        || isBusinessOperator(resource.data.businessId)
         || (isBusinessTechnician(resource.data.businessId) && resource.data.assignedUid == request.auth.uid);
-      allow create: if isBusinessManager(request.resource.data.businessId)
+      allow create: if isBusinessOperator(request.resource.data.businessId)
         && isActiveBusiness(request.resource.data.businessId)
         && request.resource.data.reminderId == reminderId
         && request.resource.data.createdByUid == request.auth.uid
@@ -791,19 +915,22 @@ service cloud.firestore {
       allow update: if isActiveBusiness(resource.data.businessId)
         && isValidReminder(request.resource.data)
         && areImmutableFieldsUnchanged(['reminderId', 'businessId', 'customerId', 'jobId', 'invoiceId', 'createdByUid', 'createdAt'])
-        && ((isBusinessManager(resource.data.businessId)
+        && ((isBusinessOperator(resource.data.businessId)
             && (request.resource.data.assignedUid == resource.data.assignedUid
               || isUidActiveMember(request.resource.data.assignedUid, resource.data.businessId)))
           || (isBusinessTechnician(resource.data.businessId)
             && resource.data.assignedUid == request.auth.uid
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])));
-      allow delete: if isBusinessManager(resource.data.businessId) && isActiveBusiness(resource.data.businessId);
+      allow delete: if isBusinessOperator(resource.data.businessId) && isActiveBusiness(resource.data.businessId);
     }
 
     match /subscriptions/{businessId} {
       allow get: if isAdmin() || isBusinessManager(businessId);
       allow list: if isAdmin();
-      allow create, update, delete: if false;
+      allow create, update: if isAdmin()
+        && request.resource.data.businessId == businessId
+        && isValidSubscription(request.resource.data);
+      allow delete: if false;
     }
 
     match /subscription_events/{eventId} {

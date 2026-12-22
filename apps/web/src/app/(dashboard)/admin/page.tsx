@@ -7,12 +7,17 @@ import {
   Bell,
   Building2,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   CreditCard,
+  Crown,
   DollarSign,
   Flag,
   Globe2,
   LifeBuoy,
   Lock,
+  PauseCircle,
+  PlayCircle,
   RefreshCw,
   Search,
   Send,
@@ -20,12 +25,16 @@ import {
   ShieldCheck,
   Sliders,
   TrendingUp,
+  UserCog,
   Users,
 } from 'lucide-react';
 import {
   DEFAULT_PLAN_CONFIG,
   type AuditLog,
   type Business,
+  type BusinessRole,
+  type Membership,
+  type MembershipStatus,
   type PlanDefinition,
   type PlanTier,
   type SubscriptionEvent,
@@ -44,7 +53,9 @@ import {
   respondSupportTicketAdmin,
   saveFeatureFlagsAdmin,
   savePlanConfigAdmin,
+  setCompanyPlanAdmin,
   subscribeAllBusinesses,
+  subscribeAllMemberships,
   subscribeAllSubscriptions,
   subscribeAllSupportTickets,
   subscribeAllUsers,
@@ -52,6 +63,8 @@ import {
   subscribePlatformPlansConfig,
   subscribeRecentAuditLogs,
   subscribeRecentSubscriptionEvents,
+  updateCompanyStaffRoleAdmin,
+  updateCompanyStatusAdmin,
   type PlatformFeatureFlags,
 } from '@/lib/admin-service';
 import {
@@ -69,6 +82,7 @@ export default function AdminPage() {
   const [tab, setTab] = useState<AdminTab>('overview');
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [users, setUsers] = useState<UserProfile[]>([]);
+  const [memberships, setMemberships] = useState<Membership[]>([]);
   const [subscriptions, setSubscriptions] = useState<SubscriptionRecord[]>([]);
   const [events, setEvents] = useState<SubscriptionEvent[]>([]);
   const [tickets, setTickets] = useState<SupportThreadMeta[]>([]);
@@ -78,10 +92,14 @@ export default function AdminPage() {
   const [flags, setFlags] = useState<PlatformFeatureFlags>(DEFAULT_FEATURE_FLAGS);
   const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
-  // Tenants tab filters
+  // Tenants tab filters & company management state
   const [tenantSearch, setTenantSearch] = useState('');
   const [countryFilter, setCountryFilter] = useState<'ALL' | 'IN' | 'US'>('ALL');
   const [planFilter, setPlanFilter] = useState<'ALL' | 'free' | 'pro'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'active' | 'suspended'>('ALL');
+  const [expandedCompanyId, setExpandedCompanyId] = useState<string | null>(null);
+  const [busyCompanyId, setBusyCompanyId] = useState<string | null>(null);
+  const [busyMembershipId, setBusyMembershipId] = useState<string | null>(null);
 
   // Billing events filter
   const [eventFilter, setEventFilter] = useState<
@@ -134,6 +152,7 @@ export default function AdminPage() {
     const unsubs = [
       subscribeAllBusinesses(setBusinesses, onErr),
       subscribeAllUsers(setUsers, onErr),
+      subscribeAllMemberships(setMemberships, onErr),
       subscribeAllSubscriptions(setSubscriptions, onErr),
       subscribeRecentSubscriptionEvents(setEvents, onErr),
       subscribeAllSupportTickets(setTickets, onErr),
@@ -193,11 +212,22 @@ export default function AdminPage() {
     [subscriptions],
   );
 
+  const membershipsByBizId = useMemo(() => {
+    const map = new Map<string, Membership[]>();
+    for (const m of memberships) {
+      const list = map.get(m.businessId) ?? [];
+      list.push(m);
+      map.set(m.businessId, list);
+    }
+    return map;
+  }, [memberships]);
+
   const filteredBusinesses = useMemo(() => {
     const q = tenantSearch.trim().toLowerCase();
     return businesses.filter((b) => {
       if (countryFilter !== 'ALL' && b.country !== countryFilter) return false;
       if (planFilter !== 'ALL' && b.entitlements.planId !== planFilter) return false;
+      if (statusFilter !== 'ALL' && b.status !== statusFilter) return false;
       if (!q) return true;
       return (
         b.name.toLowerCase().includes(q) ||
@@ -206,7 +236,7 @@ export default function AdminPage() {
         b.referralCode.toLowerCase().includes(q)
       );
     });
-  }, [businesses, tenantSearch, countryFilter, planFilter]);
+  }, [businesses, tenantSearch, countryFilter, planFilter, statusFilter]);
 
   const filteredEvents = useMemo(() => {
     return events.filter((e) => {
@@ -225,6 +255,73 @@ export default function AdminPage() {
     () => tickets.find((t) => t.conversationId === selectedTicketId) ?? null,
     [tickets, selectedTicketId],
   );
+
+  async function handleToggleCompanyStatus(biz: Business) {
+    const nextStatus = biz.status === 'suspended' ? 'active' : 'suspended';
+    setBanner(null);
+    setBusyCompanyId(biz.businessId);
+    try {
+      await updateCompanyStatusAdmin(biz.businessId, nextStatus);
+      setBanner({
+        type: 'ok',
+        text:
+          nextStatus === 'suspended'
+            ? `${biz.name} has been suspended. Its team can no longer write operational records.`
+            : `${biz.name} is now active again.`,
+      });
+    } catch (err) {
+      setBanner({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed to update company status.',
+      });
+    } finally {
+      setBusyCompanyId(null);
+    }
+  }
+
+  async function handleChangeCompanyPlan(biz: Business, nextPlan: PlanTier) {
+    setBanner(null);
+    setBusyCompanyId(biz.businessId);
+    try {
+      await setCompanyPlanAdmin({ business: biz, nextPlan, plans });
+      setBanner({
+        type: 'ok',
+        text:
+          nextPlan === 'pro'
+            ? `${biz.name} upgraded to Pro — unlimited users (Admins, Normal Users & Field Technicians) unlocked.`
+            : `${biz.name} switched to Free plan (1 user limit enforced).`,
+      });
+    } catch (err) {
+      setBanner({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed to update company plan.',
+      });
+    } finally {
+      setBusyCompanyId(null);
+    }
+  }
+
+  async function handleAdminUpdateStaff(
+    m: Membership,
+    updates: { role?: Exclude<BusinessRole, 'business_owner'>; status?: MembershipStatus },
+  ) {
+    setBanner(null);
+    setBusyMembershipId(m.membershipId);
+    try {
+      await updateCompanyStaffRoleAdmin(m.membershipId, updates);
+      setBanner({
+        type: 'ok',
+        text: `Updated ${m.displayName} (${m.email}).`,
+      });
+    } catch (err) {
+      setBanner({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed to update staff member.',
+      });
+    } finally {
+      setBusyMembershipId(null);
+    }
+  }
 
   async function handleSavePlans(e: React.FormEvent) {
     e.preventDefault();
@@ -438,8 +535,8 @@ export default function AdminPage() {
             Platform Owner Admin Console
           </h1>
           <p className="text-sm text-slate-600">
-            Real-time SaaS KPIs, India/US MRR, tenant & subscription lookup, escalated support
-            workbench, and zero-deploy pricing configuration.
+            Real-time SaaS KPIs, company activation &amp; plan control, multi-role staff oversight
+            (Admins, Normal Users &amp; Field Technicians), escalated support, and live pricing.
           </p>
         </div>
         <div className="text-xs text-slate-500">
@@ -473,7 +570,7 @@ export default function AdminPage() {
         {(
           [
             { id: 'overview', label: 'Overview & KPIs', icon: TrendingUp },
-            { id: 'tenants', label: `Businesses & Subs (${businesses.length})`, icon: Building2 },
+            { id: 'tenants', label: `Companies & Staff (${businesses.length})`, icon: Building2 },
             { id: 'billing', label: `Payment Events & Audit (${events.length})`, icon: CreditCard },
             {
               id: 'support',
@@ -746,7 +843,7 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* TAB 2: BUSINESSES & SUBSCRIPTION LOOKUP */}
+      {/* TAB 2: COMPANIES & STAFF CONTROL CENTER */}
       {tab === 'tenants' && (
         <div className="space-y-4">
           <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center">
@@ -756,7 +853,7 @@ export default function AdminPage() {
                 type="text"
                 value={tenantSearch}
                 onChange={(e) => setTenantSearch(e.target.value)}
-                placeholder="Search by business name, businessId, email, or referral code..."
+                placeholder="Search by company name, businessId, email, or referral code..."
                 className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-blue-600 focus:outline-none"
               />
             </div>
@@ -775,8 +872,17 @@ export default function AdminPage() {
               className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
             >
               <option value="ALL">All Plans</option>
-              <option value="free">Free</option>
-              <option value="pro">Pro</option>
+              <option value="free">Free (1 User)</option>
+              <option value="pro">Pro (Unlimited Users)</option>
+            </select>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as 'ALL' | 'active' | 'suspended')}
+              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            >
+              <option value="ALL">All Statuses</option>
+              <option value="active">Active</option>
+              <option value="suspended">Suspended</option>
             </select>
           </div>
 
@@ -784,64 +890,270 @@ export default function AdminPage() {
             <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
               <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
                 <tr>
-                  <th className="px-4 py-3">Business</th>
-                  <th className="px-4 py-3">Region</th>
-                  <th className="px-4 py-3">Plan & Status</th>
-                  <th className="px-4 py-3">Provider</th>
-                  <th className="px-4 py-3">Usage (Cust / Jobs / Tech)</th>
-                  <th className="px-4 py-3">Period End</th>
+                  <th className="px-4 py-3">Company</th>
+                  <th className="px-4 py-3">Plan &amp; Seats</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Staff Breakdown</th>
+                  <th className="px-4 py-3">Usage (Cust / Jobs)</th>
+                  <th className="px-4 py-3 text-right">Company Controls</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filteredBusinesses.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
-                      No matching businesses found.
+                      No matching companies found.
                     </td>
                   </tr>
                 ) : (
                   filteredBusinesses.map((biz) => {
                     const sub = subByBizId.get(biz.businessId);
+                    const bizStaff = membershipsByBizId.get(biz.businessId) ?? [];
+                    const activeStaff = bizStaff.filter((m) => m.status !== 'revoked');
+                    const adminCount = activeStaff.filter(
+                      (m) => m.role === 'business_owner' || m.role === 'business_admin',
+                    ).length;
+                    const normalUserCount = activeStaff.filter((m) => m.role === 'staff').length;
+                    const techCount = activeStaff.filter((m) => m.role === 'technician').length;
+                    const isExpanded = expandedCompanyId === biz.businessId;
+                    const isBusy = busyCompanyId === biz.businessId;
+                    const isPro = biz.entitlements.planId === 'pro';
+
                     return (
-                      <tr key={biz.businessId} className="hover:bg-slate-50">
-                        <td className="px-4 py-3">
-                          <div className="font-semibold text-slate-900">{biz.name}</div>
-                          <div className="font-mono text-xs text-slate-500">{biz.businessId}</div>
-                          <div className="text-xs text-slate-500">{biz.email}</div>
-                        </td>
-                        <td className="px-4 py-3 text-xs">
-                          <span className="font-semibold">{biz.country}</span> · {biz.currency}
-                          <div className="text-slate-400">{biz.acquisitionSource}</div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                              biz.entitlements.planId === 'pro'
-                                ? 'bg-blue-100 text-blue-800'
-                                : 'bg-slate-100 text-slate-700'
-                            }`}
-                          >
-                            {biz.entitlements.planId.toUpperCase()}
-                            {sub && sub.billingInterval !== 'none' ? ` · ${sub.billingInterval}` : ''}
-                          </span>
-                          <div className="mt-1 text-xs text-slate-500">
-                            {sub?.status ?? biz.entitlements.status}
-                            {sub?.cancelAtPeriodEnd ? ' (cancels at end)' : ''}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 font-mono text-xs text-slate-700">
-                          {sub?.provider ?? 'none'}
-                        </td>
-                        <td className="px-4 py-3 text-xs text-slate-700">
-                          {biz.usage?.totalCustomers ?? 0} / {biz.usage?.monthlyJobs ?? 0} /{' '}
-                          {biz.usage?.activeTechnicians ?? 0}
-                        </td>
-                        <td className="px-4 py-3 text-xs text-slate-500">
-                          {sub?.currentPeriodEnd
-                            ? new Date(sub.currentPeriodEnd).toLocaleDateString()
-                            : '—'}
-                        </td>
-                      </tr>
+                      <React.Fragment key={biz.businessId}>
+                        <tr className={biz.status === 'suspended' ? 'bg-red-50/40' : 'hover:bg-slate-50'}>
+                          <td className="px-4 py-3">
+                            <div className="font-semibold text-slate-900">{biz.name}</div>
+                            <div className="text-xs text-slate-500">
+                              {biz.email} · <span className="font-medium">{biz.country}</span> ({biz.currency})
+                            </div>
+                            <div className="font-mono text-[11px] text-slate-400">
+                              {biz.businessId} · {biz.category.replace(/_/g, ' ')}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                isPro
+                                  ? 'bg-blue-100 text-blue-800'
+                                  : 'bg-slate-100 text-slate-700'
+                              }`}
+                            >
+                              {isPro && <Crown className="h-3 w-3" />}
+                              {isPro ? 'PRO · Unlimited Users' : 'FREE · 1 User Max'}
+                            </span>
+                            <div className="mt-1 text-xs text-slate-500">
+                              {sub?.provider && sub.provider !== 'none'
+                                ? `${sub.provider} · ${sub.billingInterval}`
+                                : 'Admin / self-serve'}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase ${
+                                biz.status === 'active'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-red-100 text-red-800'
+                              }`}
+                            >
+                              {biz.status}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-xs text-slate-700">
+                            <div className="font-semibold text-slate-900">
+                              {activeStaff.length} active user{activeStaff.length === 1 ? '' : 's'}
+                            </div>
+                            <div className="text-slate-500">
+                              {adminCount} Admin{adminCount === 1 ? '' : 's'} · {normalUserCount} Normal ·{' '}
+                              {techCount} Tech{techCount === 1 ? '' : 's'}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-xs text-slate-700">
+                            {biz.usage?.totalCustomers ?? 0} / {biz.usage?.monthlyJobs ?? 0}
+                            <div className="text-[11px] text-slate-400">
+                              {sub?.currentPeriodEnd
+                                ? `Renews ${new Date(sub.currentPeriodEnd).toLocaleDateString()}`
+                                : 'No expiry'}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <div className="flex flex-wrap items-center justify-end gap-1.5">
+                              {isPro ? (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleChangeCompanyPlan(biz, 'free')}
+                                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                                >
+                                  Set Free (1 User)
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleChangeCompanyPlan(biz, 'pro')}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                                >
+                                  <Crown className="h-3.5 w-3.5" />
+                                  Upgrade Pro
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleToggleCompanyStatus(biz)}
+                                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium disabled:opacity-50 ${
+                                  biz.status === 'suspended'
+                                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                                    : 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100'
+                                }`}
+                              >
+                                {biz.status === 'suspended' ? (
+                                  <>
+                                    <PlayCircle className="h-3.5 w-3.5" />
+                                    Activate
+                                  </>
+                                ) : (
+                                  <>
+                                    <PauseCircle className="h-3.5 w-3.5" />
+                                    Suspend
+                                  </>
+                                )}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedCompanyId(isExpanded ? null : biz.businessId)
+                                }
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-100"
+                              >
+                                <UserCog className="h-3.5 w-3.5" />
+                                Staff ({bizStaff.length})
+                                {isExpanded ? (
+                                  <ChevronUp className="h-3.5 w-3.5" />
+                                ) : (
+                                  <ChevronDown className="h-3.5 w-3.5" />
+                                )}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+
+                        {isExpanded && (
+                          <tr className="bg-slate-50/80">
+                            <td colSpan={6} className="px-5 py-4">
+                              <div className="rounded-xl border border-slate-200 bg-white p-4">
+                                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                  <div>
+                                    <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700">
+                                      Staff &amp; Role Control — {biz.name}
+                                    </h3>
+                                    <p className="text-xs text-slate-500">
+                                      {isPro
+                                        ? 'Pro plan active: this company can add unlimited Admins, Normal Users, and Field Technicians.'
+                                        : 'Free plan active: strictly 1 user (Business Owner). Upgrade to Pro to allow multi-user staff.'}
+                                    </p>
+                                  </div>
+                                  <span className="font-mono text-xs text-slate-400">
+                                    Owner UID: {biz.ownerUid}
+                                  </span>
+                                </div>
+
+                                {bizStaff.length === 0 ? (
+                                  <p className="text-xs text-slate-500">
+                                    No staff memberships recorded yet for this company.
+                                  </p>
+                                ) : (
+                                  <div className="divide-y divide-slate-100">
+                                    {bizStaff.map((m) => {
+                                      const isOwnerRow = m.role === 'business_owner';
+                                      const staffBusy = busyMembershipId === m.membershipId;
+                                      return (
+                                        <div
+                                          key={m.membershipId}
+                                          className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                                        >
+                                          <div>
+                                            <div className="text-sm font-semibold text-slate-900">
+                                              {m.displayName}
+                                            </div>
+                                            <div className="text-xs text-slate-500">
+                                              {m.email} ·{' '}
+                                              <span
+                                                className={`font-semibold uppercase ${
+                                                  m.status === 'active'
+                                                    ? 'text-emerald-700'
+                                                    : m.status === 'invited'
+                                                      ? 'text-amber-700'
+                                                      : 'text-slate-500'
+                                                }`}
+                                              >
+                                                {m.status}
+                                              </span>
+                                            </div>
+                                          </div>
+                                          <div className="flex flex-wrap items-center gap-2">
+                                            {isOwnerRow ? (
+                                              <span className="rounded-full bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white">
+                                                Business Owner
+                                              </span>
+                                            ) : (
+                                              <>
+                                                <select
+                                                  disabled={staffBusy}
+                                                  value={m.role}
+                                                  onChange={(e) =>
+                                                    handleAdminUpdateStaff(m, {
+                                                      role: e.target.value as Exclude<
+                                                        BusinessRole,
+                                                        'business_owner'
+                                                      >,
+                                                    })
+                                                  }
+                                                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-800"
+                                                >
+                                                  <option value="business_admin">
+                                                    Company Admin
+                                                  </option>
+                                                  <option value="staff">Normal User</option>
+                                                  <option value="technician">
+                                                    Field Technician
+                                                  </option>
+                                                </select>
+                                                <button
+                                                  type="button"
+                                                  disabled={staffBusy}
+                                                  onClick={() =>
+                                                    handleAdminUpdateStaff(m, {
+                                                      status:
+                                                        m.status === 'revoked'
+                                                          ? 'active'
+                                                          : 'revoked',
+                                                    })
+                                                  }
+                                                  className={`rounded-lg border px-2.5 py-1 text-xs font-medium disabled:opacity-50 ${
+                                                    m.status === 'revoked'
+                                                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                                                      : 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100'
+                                                  }`}
+                                                >
+                                                  {m.status === 'revoked' ? 'Restore' : 'Revoke'}
+                                                </button>
+                                              </>
+                                            )}
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
                     );
                   })
                 )}

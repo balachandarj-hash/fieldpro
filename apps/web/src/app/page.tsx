@@ -20,31 +20,31 @@ import { MarketingFooter } from '@/components/MarketingFooter';
 import { PricingSection } from '@/components/PricingSection';
 import { useRegion } from '@/lib/region';
 
-const SHOWCASE_TRADES: Array<{
+const SHOWCASE_TRADES_BASE: Array<{
   title: string;
   subtitle: string;
-  image: string;
+  file: string;
   alt: string;
   highlights: string[];
 }> = [
   {
     title: 'HVAC, Cooling & Solar',
     subtitle: 'AC repair, VRF installs, rooftop solar & inverter AMC',
-    image: '/images/trade-hvac-solar.jpg',
+    file: 'trade-hvac-solar.jpg',
     alt: 'Field service technician inspecting rooftop solar inverter and commercial HVAC unit',
     highlights: ['Equipment serial & warranty history', 'Seasonal AMC renewal reminders'],
   },
   {
     title: 'Plumbing & Electrical',
     subtitle: 'Leak repairs, panels, wiring, pumps & EV chargers',
-    image: '/images/trade-plumbing-electrical.jpg',
+    file: 'trade-plumbing-electrical.jpg',
     alt: 'Licensed electrical and plumbing technician testing a residential breaker panel beside copper piping',
     highlights: ['Safety & pressure-test checklists', 'Itemized parts & labor billing'],
   },
   {
     title: 'Appliance, RO, CCTV & Facilities',
     subtitle: 'Water purifiers, appliances, security, pest & lifts',
-    image: '/images/trade-appliance-smart.jpg',
+    file: 'trade-appliance-smart.jpg',
     alt: 'Field service engineer servicing a wall-mounted water purifier and home appliance with a tablet',
     highlights: ['Multi-visit recurring schedules', 'Before & after photo sign-off'],
   },
@@ -64,9 +64,15 @@ const FEATURED_TRADE_TABS: BusinessCategory[] = [
 ];
 
 export default function LandingPage() {
-  const { t, country, detectedCountryName, currency, currencySymbol, taxLabel } = useRegion();
+  const { t, country, detectedCountryCode, detectedCountryName, currency, currencySymbol, taxLabel } =
+    useRegion();
   const [selectedTrade, setSelectedTrade] = useState<BusinessCategory>('hvac');
   const activeProfile = TRADE_PROFILES[selectedTrade];
+  const imgDir = detectedCountryCode === 'IN' ? 'in' : 'us';
+  const showcaseTrades = SHOWCASE_TRADES_BASE.map((item) => ({
+    ...item,
+    image: `/images/${imgDir}/${item.file}`,
+  }));
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -128,11 +134,11 @@ export default function LandingPage() {
               <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-2.5 text-xs font-medium text-slate-600">
                 <span className="inline-flex items-center gap-1.5">
                   <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                  Free forever up to 25 customers
+                  Free forever (1 user, up to 25 customers)
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                  No credit card required
+                  Unlimited team users on Pro
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <CheckCircle2 className="h-4 w-4 text-emerald-600" />
@@ -146,7 +152,7 @@ export default function LandingPage() {
               <div className="relative">
                 <div className="overflow-hidden rounded-3xl border border-slate-200/90 bg-slate-900 shadow-2xl shadow-slate-900/10">
                   <img
-                    src="/images/hero-field-team.jpg"
+                    src={`/images/${imgDir}/hero-field-team.jpg`}
                     alt="FieldPro field service technician checking job details on a smartphone beside a stocked service van"
                     width={1344}
                     height={756}
@@ -238,7 +244,7 @@ export default function LandingPage() {
 
             {/* 3 Editorial Photo Cards */}
             <div className="mt-12 grid gap-8 md:grid-cols-3">
-              {SHOWCASE_TRADES.map((card) => (
+              {showcaseTrades.map((card) => (
                 <article
                   key={card.title}
                   className="group overflow-hidden rounded-2xl border border-slate-200 bg-white transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-slate-900/5"
@@ -391,7 +397,7 @@ export default function LandingPage() {
               <div className="lg:col-span-7">
                 <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl shadow-slate-900/5">
                   <img
-                    src="/images/owner-office-dispatch.jpg"
+                    src={`/images/${imgDir}/owner-office-dispatch.jpg`}
                     alt="Service business owner managing job dispatch and invoicing from a sunlit office while a technician heads out to a van"
                     width={1344}
                     height={756}
@@ -483,7 +489,7 @@ export default function LandingPage() {
               <div className="order-1 lg:order-2 lg:col-span-7">
                 <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl shadow-slate-900/5">
                   <img
-                    src="/images/mobile-field-capture.jpg"
+                    src={`/images/${imgDir}/mobile-field-capture.jpg`}
                     alt="Technician capturing a before-and-after completion photo of a serviced equipment unit using an Android smartphone"
                     width={1152}
                     height={864}
@@ -582,7 +588,7 @@ export default function LandingPage() {
               </div>
               <div className="relative h-64 lg:col-span-5 lg:h-full">
                 <img
-                  src="/images/owner-office-dispatch.jpg"
+                  src={`/images/${imgDir}/owner-office-dispatch.jpg`}
                   alt="Field service owner smiling in workshop office"
                   width={1344}
                   height={756}

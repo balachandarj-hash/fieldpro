@@ -93,8 +93,9 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
                     style: const TextStyle(fontSize: 12, color: FieldProColors.muted),
                   ),
                   const SizedBox(height: 12),
+                  const Text('• Unlimited users (Company Admins, Normal Users & Field Technicians)'),
                   const Text('• Unlimited customers, service jobs, quotes & invoices'),
-                  const Text('• Custom PDF branding & up to 10 technician accounts'),
+                  const Text('• Custom PDF branding & extended cloud backup (Free plan: 1 user)'),
                   const Text('• Unlocks Pro simultaneously on Android and Web'),
                   const SizedBox(height: 16),
                   SizedBox(

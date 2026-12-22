@@ -16,6 +16,10 @@ import {
   DEFAULT_PLAN_CONFIG,
   type AuditLog,
   type Business,
+  type BusinessRole,
+  type BusinessStatus,
+  type Membership,
+  type MembershipStatus,
   type PlanDefinition,
   type PlanTier,
   type SubscriptionEvent,
@@ -546,3 +550,127 @@ export async function broadcastSystemNoticeAdmin(params: {
   const res = await fn(params);
   return res.data;
 }
+
+export function subscribeAllMemberships(
+  onData: (rows: Membership[]) => void,
+  onError?: (err: Error) => void,
+): Unsubscribe {
+  const db = getFirebaseDb();
+  return onSnapshot(
+    query(collection(db, 'memberships'), limit(1000)),
+    (snap) =>
+      onData(
+        snap.docs
+          .map((d) => d.data() as Membership)
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+      ),
+    (err) => onError?.(err),
+  );
+}
+
+export async function updateCompanyStatusAdmin(
+  businessId: string,
+  status: Extract<BusinessStatus, 'active' | 'suspended'>,
+): Promise<void> {
+  const db = getFirebaseDb();
+  const nowIso = new Date().toISOString();
+  try {
+    await updateDoc(doc(db, 'businesses', businessId), {
+      status,
+      updatedAt: nowIso,
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `businesses/${businessId}`);
+    throw err;
+  }
+}
+
+export async function setCompanyPlanAdmin(params: {
+  business: Business;
+  nextPlan: PlanTier;
+  plans: Record<PlanTier, PlanDefinition>;
+}): Promise<void> {
+  const db = getFirebaseDb();
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const periodEndIso = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  const { business, nextPlan, plans } = params;
+  const def = plans[nextPlan] ?? DEFAULT_PLAN_CONFIG[nextPlan];
+  const regionalPrice = def.pricing[business.country] ?? DEFAULT_PLAN_CONFIG[nextPlan].pricing.US;
+
+  const nextEntitlements = {
+    planId: nextPlan,
+    status: 'active' as const,
+    maxCustomers: def.entitlements.maxCustomers,
+    maxMonthlyJobs: def.entitlements.maxMonthlyJobs,
+    maxMonthlyQuotations: def.entitlements.maxMonthlyQuotations,
+    maxMonthlyInvoices: def.entitlements.maxMonthlyInvoices,
+    maxTechnicians:
+      nextPlan === 'pro' ? Math.max(999_999, def.entitlements.maxTechnicians) : 1,
+    customBranding: def.entitlements.customBranding,
+    advancedReminders: def.entitlements.advancedReminders,
+    detailedReports: def.entitlements.detailedReports,
+    extendedBackup: def.entitlements.extendedBackup,
+  };
+
+  try {
+    await updateDoc(doc(db, 'businesses', business.businessId), {
+      entitlements: nextEntitlements,
+      updatedAt: nowIso,
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `businesses/${business.businessId}`);
+    throw err;
+  }
+
+  const subRecord: SubscriptionRecord = {
+    businessId: business.businessId,
+    planId: nextPlan,
+    billingInterval: nextPlan === 'pro' ? 'monthly' : 'none',
+    provider: 'none',
+    providerCustomerId: null,
+    providerSubscriptionId: null,
+    providerProductId: null,
+    country: business.country,
+    currency: business.currency,
+    priceMinor: nextPlan === 'pro' ? regionalPrice.monthlyMinor : 0,
+    status: 'active',
+    currentPeriodStart: nowIso,
+    currentPeriodEnd: nextPlan === 'pro' ? periodEndIso : null,
+    trialEnd: null,
+    gracePeriodEnd: null,
+    cancelAtPeriodEnd: false,
+    canceledAt: null,
+    lastVerifiedAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  try {
+    await setDoc(doc(db, 'subscriptions', business.businessId), subRecord);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `subscriptions/${business.businessId}`);
+    throw err;
+  }
+}
+
+export async function updateCompanyStaffRoleAdmin(
+  membershipId: string,
+  updates: {
+    role?: Exclude<BusinessRole, 'business_owner'>;
+    status?: MembershipStatus;
+  },
+): Promise<void> {
+  const db = getFirebaseDb();
+  const nowIso = new Date().toISOString();
+  try {
+    await updateDoc(doc(db, 'memberships', membershipId), {
+      ...(updates.role ? { role: updates.role } : {}),
+      ...(updates.status ? { status: updates.status } : {}),
+      updatedAt: nowIso,
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `memberships/${membershipId}`);
+    throw err;
+  }
+}
+
