@@ -37,7 +37,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     hero: {
       title: 'Manage your entire service business from one simple platform.',
       subtitle:
-        'Built for HVAC, plumbing, electrical, solar, appliance repair, maintenance, and all field service teams across India and the United States. Schedule jobs, send PDF quotes and GST/Sales Tax invoices, track payments, and sync offline on Android.',
+        'Built for HVAC, plumbing, electrical, solar, appliance repair, maintenance, and all field service teams. Schedule jobs, send PDF quotes and tax-ready invoices, track payments, and sync offline on Android.',
       primaryCta: 'Create Free Account',
       secondaryCta: 'Explore Features',
     },

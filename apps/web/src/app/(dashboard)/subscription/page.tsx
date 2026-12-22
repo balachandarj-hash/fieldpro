@@ -11,6 +11,7 @@ import {
 } from '@fieldpro/shared-models';
 import { formatMoney } from '@fieldpro/business-rules';
 import { useAuth } from '@/lib/auth';
+import { useRegion } from '@/lib/region';
 import {
   initiateWebSubscriptionCheckout,
   openStripeCustomerPortal,
@@ -23,6 +24,7 @@ import { WorkspaceGate } from '@/components/WorkspaceGate';
 
 export default function SubscriptionPage() {
   const { activeBusiness, membership } = useAuth();
+  const { country: detectedCountry } = useRegion();
   const [plans, setPlans] = useState<Record<PlanTier, PlanDefinition>>(DEFAULT_PLAN_CONFIG);
   const [subscription, setSubscription] = useState<SubscriptionRecord | null>(null);
   const [events, setEvents] = useState<SubscriptionEvent[]>([]);
@@ -50,7 +52,7 @@ export default function SubscriptionPage() {
     };
   }, [activeBusiness, membership?.role]);
 
-  const country = activeBusiness?.country ?? 'IN';
+  const country = activeBusiness?.country ?? detectedCountry;
   const proPricing = plans.pro.pricing[country];
   const proPriceMinor = interval === 'annual' ? proPricing.annualMinor : proPricing.monthlyMinor;
   const isPro = activeBusiness?.entitlements.planId === 'pro';

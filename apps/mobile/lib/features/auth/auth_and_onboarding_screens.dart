@@ -170,7 +170,6 @@ class _OnboardingWizardScreenState extends ConsumerState<OnboardingWizardScreen>
   @override
   Widget build(BuildContext context) {
     final prefs = ref.watch(appPreferencesProvider);
-    final notifier = ref.read(appPreferencesProvider.notifier);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Business Onboarding')),
@@ -220,13 +219,25 @@ class _OnboardingWizardScreenState extends ConsumerState<OnboardingWizardScreen>
                 },
               ),
               const SizedBox(height: 12),
-              SegmentedButton<CountryCode>(
-                segments: const [
-                  ButtonSegment(value: CountryCode.inCountry, label: Text('India (INR ₹ • GST)')),
-                  ButtonSegment(value: CountryCode.us, label: Text('USA (USD \$ • Tax)')),
-                ],
-                selected: {prefs.country},
-                onSelectionChanged: (set) => notifier.setCountry(set.first),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  color: FieldProColors.background,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: FieldProColors.border),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.location_on_outlined, size: 18, color: FieldProColors.primary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Detected Region: ${prefs.detectedCountryName} (${prefs.currency == CurrencyCode.inr ? 'INR ₹' : 'USD \$'} · ${prefs.taxLabel})',
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 12),
               TextFormField(

@@ -2,12 +2,13 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Globe, Menu, X } from 'lucide-react';
+import { Globe, MapPin, Menu, X } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { useRegion } from '@/lib/region';
 
 export function MarketingHeader() {
-  const { country, setCountry, language, setLanguage, t } = useRegion();
+  const { detectedCountryCode, detectedCountryName, currency, currencySymbol, language, setLanguage, t } =
+    useRegion();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
@@ -43,47 +44,29 @@ export function MarketingHeader() {
         </div>
 
         <div className="hidden items-center gap-3 md:flex">
-          <div
-            className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs font-medium"
-            role="group"
-            aria-label="Select country and currency"
+          <span
+            id="detected-region-badge"
+            title={`Automatically detected region: ${detectedCountryName} (${currency})`}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700"
           >
-            <button
-              type="button"
-              id="region-toggle-in"
-              onClick={() => setCountry('IN')}
-              className={`rounded-md px-2.5 py-1 transition-colors ${
-                country === 'IN'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              IN ₹
-            </button>
-            <button
-              type="button"
-              id="region-toggle-us"
-              onClick={() => setCountry('US')}
-              className={`rounded-md px-2.5 py-1 transition-colors ${
-                country === 'US'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              US $
-            </button>
-          </div>
+            <MapPin className="h-3.5 w-3.5 text-blue-700" />
+            <span>
+              {detectedCountryName} · {currency} {currencySymbol}
+            </span>
+          </span>
 
-          <button
-            type="button"
-            id="language-toggle"
-            onClick={() => setLanguage(language === 'en' ? 'ta' : 'en')}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
-            title="Switch Language (English / Tamil)"
-          >
-            <Globe className="h-3.5 w-3.5 text-slate-500" />
-            {language === 'en' ? 'EN' : 'தமிழ்'}
-          </button>
+          {detectedCountryCode === 'IN' && (
+            <button
+              type="button"
+              id="language-toggle"
+              onClick={() => setLanguage(language === 'en' ? 'ta' : 'en')}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+              title="Switch Language (English / Tamil)"
+            >
+              <Globe className="h-3.5 w-3.5 text-slate-500" />
+              {language === 'en' ? 'EN' : 'தமிழ்'}
+            </button>
+          )}
 
           <Link
             href="/login"
@@ -136,21 +119,20 @@ export function MarketingHeader() {
             >
               {t.nav.dashboard}
             </Link>
-            <div className="flex items-center gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setCountry(country === 'IN' ? 'US' : 'IN')}
-                className="flex-1 rounded-lg border border-slate-200 py-2 text-xs font-semibold text-slate-700"
-              >
-                Region: {country === 'IN' ? 'India (₹)' : 'USA ($)'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setLanguage(language === 'en' ? 'ta' : 'en')}
-                className="flex-1 rounded-lg border border-slate-200 py-2 text-xs font-semibold text-slate-700"
-              >
-                Lang: {language === 'en' ? 'English' : 'தமிழ்'}
-              </button>
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700">
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin className="h-3.5 w-3.5 text-blue-700" />
+                {detectedCountryName} ({currency} {currencySymbol})
+              </span>
+              {detectedCountryCode === 'IN' && (
+                <button
+                  type="button"
+                  onClick={() => setLanguage(language === 'en' ? 'ta' : 'en')}
+                  className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700"
+                >
+                  {language === 'en' ? 'தமிழ்' : 'English'}
+                </button>
+              )}
             </div>
             <div className="grid grid-cols-2 gap-2 pt-2">
               <Link

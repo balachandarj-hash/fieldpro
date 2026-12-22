@@ -64,7 +64,7 @@ const FEATURED_TRADE_TABS: BusinessCategory[] = [
 ];
 
 export default function LandingPage() {
-  const { t, country } = useRegion();
+  const { t, country, detectedCountryName, currency, currencySymbol, taxLabel } = useRegion();
   const [selectedTrade, setSelectedTrade] = useState<BusinessCategory>('hvac');
   const activeProfile = TRADE_PROFILES[selectedTrade];
 
@@ -79,7 +79,7 @@ export default function LandingPage() {
     offers: {
       '@type': 'Offer',
       price: '0',
-      priceCurrency: country === 'IN' ? 'INR' : 'USD',
+      priceCurrency: currency,
     },
   };
 
@@ -166,7 +166,7 @@ export default function LandingPage() {
                       </p>
                       <p className="text-[11px] text-slate-500">
                         PDF Invoice sent &amp; marked Paid (
-                        {country === 'IN' ? '₹4,720 incl. GST' : '$185.00 incl. Tax'})
+                        {country === 'IN' ? `₹4,720 incl. ${taxLabel}` : `$185.00 incl. ${taxLabel}`})
                       </p>
                     </div>
                   </div>
@@ -208,7 +208,7 @@ export default function LandingPage() {
             </div>
             <div className="px-4 py-3 md:last:pr-0">
               <p className="font-display text-3xl font-extrabold tracking-tight text-slate-950 tabular-nums">
-                {country === 'IN' ? '₹0' : '$0'}
+                {currencySymbol}0
               </p>
               <p className="mt-1 text-xs font-medium text-slate-600">
                 Forever Free starter plan for solo techs &amp; small crews
@@ -417,7 +417,7 @@ export default function LandingPage() {
                     <FileText className="mt-0.5 h-5 w-5 shrink-0 text-blue-700" />
                     <span>
                       <strong className="text-slate-900">
-                        {country === 'IN' ? 'India GST & INR Ready:' : 'US Sales Tax & USD Ready:'}
+                        {detectedCountryName} {taxLabel} &amp; {currency} Ready:
                       </strong>{' '}
                       Automatic tax calculation, custom prefixes, and instant PDF sharing.
                     </span>

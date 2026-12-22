@@ -238,34 +238,32 @@ class SettingsScreen extends ConsumerWidget {
           child: Column(
             children: [
               ListTile(
-                title: const Text('Country & Currency'),
+                leading: const Icon(Icons.location_on_outlined),
+                title: const Text('Detected Region & Currency'),
                 subtitle: Text(
-                  prefs.country == CountryCode.inCountry
-                      ? 'India (INR ₹ • Pro ${formatMoney(proMonthly, CurrencyCode.inr)}/mo)'
-                      : 'United States (USD \$ • Pro ${formatMoney(proMonthly, CurrencyCode.usd)}/mo)',
+                  '${prefs.detectedCountryName} (${prefs.currency == CurrencyCode.inr ? 'INR ₹' : 'USD \$'} • Pro ${formatMoney(proMonthly, prefs.currency)}/mo)',
                 ),
-                trailing: SegmentedButton<CountryCode>(
-                  segments: const [
-                    ButtonSegment(value: CountryCode.inCountry, label: Text('IN')),
-                    ButtonSegment(value: CountryCode.us, label: Text('US')),
-                  ],
-                  selected: {prefs.country},
-                  onSelectionChanged: (set) => notifier.setCountry(set.first),
+                trailing: IconButton(
+                  tooltip: 'Refresh Region',
+                  icon: const Icon(Icons.refresh, size: 18),
+                  onPressed: () => notifier.detectRegionFromIp(),
                 ),
               ),
-              const Divider(height: 1),
-              ListTile(
-                title: const Text('Language'),
-                subtitle: Text(prefs.language == AppLanguage.en ? 'English' : 'தமிழ் (Tamil)'),
-                trailing: SegmentedButton<AppLanguage>(
-                  segments: const [
-                    ButtonSegment(value: AppLanguage.en, label: Text('EN')),
-                    ButtonSegment(value: AppLanguage.ta, label: Text('தமிழ்')),
-                  ],
-                  selected: {prefs.language},
-                  onSelectionChanged: (set) => notifier.setLanguage(set.first),
+              if (prefs.detectedCountryCode == 'IN') ...[
+                const Divider(height: 1),
+                ListTile(
+                  title: const Text('Language'),
+                  subtitle: Text(prefs.language == AppLanguage.en ? 'English' : 'தமிழ் (Tamil)'),
+                  trailing: SegmentedButton<AppLanguage>(
+                    segments: const [
+                      ButtonSegment(value: AppLanguage.en, label: Text('EN')),
+                      ButtonSegment(value: AppLanguage.ta, label: Text('தமிழ்')),
+                    ],
+                    selected: {prefs.language},
+                    onSelectionChanged: (set) => notifier.setLanguage(set.first),
+                  ),
                 ),
-              ),
+              ],
               const Divider(height: 1),
               ListTile(
                 title: const Text('Role Navigation Preview'),

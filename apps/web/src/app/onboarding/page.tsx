@@ -7,22 +7,29 @@ import {
   BUSINESS_CATEGORY_OPTIONS,
   getTradeProfile,
   type BusinessCategory,
-  type CountryCode,
 } from '@fieldpro/shared-models';
-import { defaultCurrencyForCountry, defaultTaxProfileForCountry } from '@fieldpro/business-rules';
+import { defaultTaxProfileForCountry } from '@fieldpro/business-rules';
 import { onboardingPayloadSchema } from '@fieldpro/validation';
 import { BrandLogo } from '@/components/BrandLogo';
 import { useAuth } from '@/lib/auth';
+import { useRegion } from '@/lib/region';
 import { completeWorkspaceOnboarding } from '@/lib/onboarding';
 
 export default function OnboardingPage() {
   const router = useRouter();
   const { user, signInWithGoogle, resendVerificationEmail, standaloneFallbackUrl } = useAuth();
+  const {
+    country,
+    detectedCountryName,
+    currency,
+    currencySymbol,
+    taxLabel,
+    detectedTimezone,
+  } = useRegion();
 
   const [step, setStep] = useState(1);
   const [businessName, setBusinessName] = useState('');
   const [category, setCategory] = useState<BusinessCategory>('hvac');
-  const [country, setCountry] = useState<CountryCode>('IN');
   const [businessEmail, setBusinessEmail] = useState('');
   const [contactNumber, setContactNumber] = useState('');
   const [line1, setLine1] = useState('');
@@ -40,7 +47,6 @@ export default function OnboardingPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const tradeProfile = getTradeProfile(category);
-  const currency = defaultCurrencyForCountry(country);
   const taxProfile = defaultTaxProfileForCountry(country);
 
   const handleCategoryChange = (nextCategory: BusinessCategory) => {
@@ -78,7 +84,7 @@ export default function OnboardingPage() {
       category,
       country,
       currency,
-      timezone: country === 'IN' ? 'Asia/Kolkata' : 'America/New_York',
+      timezone: detectedTimezone || (country === 'IN' ? 'Asia/Kolkata' : 'America/New_York'),
       businessEmail: businessEmail || user?.email || '',
       contactNumber,
       address: {
@@ -193,8 +199,8 @@ export default function OnboardingPage() {
               <h1 className="text-2xl font-bold text-slate-900">Tell us about your business</h1>
               <p className="text-sm text-slate-600">
                 Works for HVAC, Plumbing, Electrical, Solar, Appliance Repair, Maintenance, and any
-                field service team. We&apos;ll configure {currency}, {taxProfile.taxLabel}, and
-                tailored templates automatically.
+                field service team. We&apos;ll configure {currency}, {taxLabel}, and tailored
+                templates for {detectedCountryName} automatically.
               </p>
               <div>
                 <label className="block text-xs font-semibold text-slate-700">Business Name</label>
@@ -226,16 +232,11 @@ export default function OnboardingPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">
-                    Country &amp; Currency
+                    Detected Region &amp; Currency
                   </label>
-                  <select
-                    value={country}
-                    onChange={(e) => setCountry(e.target.value as CountryCode)}
-                    className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
-                  >
-                    <option value="IN">India (INR ₹ • GST)</option>
-                    <option value="US">United States (USD $ • Sales Tax)</option>
-                  </select>
+                  <div className="mt-1 flex h-[42px] items-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm font-medium text-slate-800">
+                    {detectedCountryName} ({currency} {currencySymbol} · {taxLabel})
+                  </div>
                 </div>
               </div>
             </div>
@@ -417,8 +418,8 @@ export default function OnboardingPage() {
               <div className="rounded-xl bg-slate-50 p-4 text-xs text-slate-700">
                 <p className="font-semibold text-slate-900">Workspace Provisioning Summary</p>
                 <p className="mt-1">
-                  {businessName || 'Your Business'} ({tradeProfile.shortLabel}) • {country} (
-                  {currency}) • Default Tax: {taxProfile.taxLabel} (
+                  {businessName || 'Your Business'} ({tradeProfile.shortLabel}) •{' '}
+                  {detectedCountryName} ({currency}) • Default Tax: {taxLabel} (
                   {taxProfile.defaultTaxRateBps / 100}%) • Plan: Free
                 </p>
               </div>
