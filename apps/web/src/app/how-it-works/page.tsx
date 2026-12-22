@@ -40,85 +40,78 @@ const VIDEO_CHAPTERS: VideoChapter[] = [
     id: '02',
     title: 'Auto-Regional Setup & 16+ Trades',
     summary: 'Automatic IP currency (USD / INR), tax defaults, and trade presets.',
-    startSec: 23.5,
-    timestamp: '00:23',
+    startSec: 22.2,
+    timestamp: '00:22',
   },
   {
     id: '03',
     title: 'Creating Your Free Account',
     summary: 'One-click Google Sign-In or work email signup with verification.',
-    startSec: 48.1,
-    timestamp: '00:48',
+    startSec: 46.9,
+    timestamp: '00:47',
   },
   {
     id: '04',
     title: 'Onboarding Steps 1–2: Business Profile',
     summary: 'Company name, trade category, contact info, and service address.',
-    startSec: 66.5,
-    timestamp: '01:06',
+    startSec: 65.3,
+    timestamp: '01:05',
   },
   {
     id: '05',
     title: 'Onboarding Steps 3–4: Services & Tax',
     summary: 'Core/custom services, Sales Tax or GST, and QT/INV prefixes.',
-    startSec: 90.0,
-    timestamp: '01:30',
+    startSec: 88.8,
+    timestamp: '01:29',
   },
   {
     id: '06',
     title: 'Executive Business Dashboard',
     summary: 'Live KPIs, daily dispatch schedule, and Free/Pro usage meter.',
-    startSec: 112.4,
-    timestamp: '01:52',
+    startSec: 111.2,
+    timestamp: '01:51',
   },
   {
     id: '07',
     title: 'Customers & Equipment History',
     summary: 'Residential & commercial profiles with serial numbers and history.',
-    startSec: 132.4,
-    timestamp: '02:12',
+    startSec: 131.2,
+    timestamp: '02:11',
   },
   {
     id: '08',
     title: 'Service Jobs & Android Field App',
     summary: 'Job status lifecycle, checklists, and offline before/after photos.',
-    startSec: 155.1,
-    timestamp: '02:35',
+    startSec: 153.9,
+    timestamp: '02:34',
   },
   {
     id: '09',
     title: 'Quotations, 1-Click Invoices & Payments',
     summary: 'Branded PDFs, 1-click Quote → Invoice, and payment recording.',
-    startSec: 178.1,
-    timestamp: '02:58',
+    startSec: 176.9,
+    timestamp: '02:57',
   },
   {
     id: '10',
     title: 'Team Roles & Plan User Limits',
     summary: 'Company Admin, Normal User, Field Tech · Free = 1 vs Pro = Unlimited.',
-    startSec: 200.5,
-    timestamp: '03:20',
+    startSec: 199.3,
+    timestamp: '03:19',
   },
   {
     id: '11',
-    title: 'Regional Pricing & Pro Upgrade',
-    summary: 'Stripe (US/Global), Razorpay (India), and Google Play Billing.',
-    startSec: 227.2,
-    timestamp: '03:47',
+    title: 'Regional Pricing, Pro Upgrade & AI Help',
+    summary: 'Stripe, Razorpay & Google Play upgrades plus 24/7 built-in AI Support.',
+    startSec: 226.0,
+    timestamp: '03:46',
   },
   {
     id: '12',
-    title: 'Super Admin Console & AI Support',
-    summary: 'Multi-company plan control, suspension, staff roles, and Gemini AI.',
-    startSec: 250.1,
-    timestamp: '04:10',
-  },
-  {
-    id: '13',
     title: 'Quick-Start Launch Checklist',
     summary: 'Five steps to go live with your service business today.',
-    startSec: 273.4,
-    timestamp: '04:33',
+    startSec: 254.4,
+    timestamp: '04:14',
   },
 ];
 
@@ -128,35 +121,35 @@ const WORKFLOW_STEPS = [
     title: 'Create Your Free Account',
     desc: 'Sign in with Google for instant verified access (or use work email & password) at fieldpro-app.cloud.run.',
     icon: UserPlus,
-    jumpSec: 48.1,
+    jumpSec: 46.9,
   },
   {
     step: '02',
     title: 'Finish 5-Minute Onboarding',
     desc: 'Pick from 16+ service trades, select your services, and let FieldPro auto-configure currency, GST/Sales Tax, and QT/INV numbering.',
     icon: Sparkles,
-    jumpSec: 66.5,
+    jumpSec: 65.3,
   },
   {
     step: '03',
     title: 'Add Customers & Dispatch Jobs',
     desc: 'Log client equipment models and serial numbers, schedule jobs, and sync checklists plus before/after photos offline on Android.',
     icon: ClipboardList,
-    jumpSec: 132.4,
+    jumpSec: 131.2,
   },
   {
     step: '04',
     title: 'Quote, Invoice & Collect Faster',
     desc: 'Send tax-ready PDF quotations, convert approved quotes to invoices in one click, and track Card, UPI, Bank, or Cash payments.',
     icon: FileText,
-    jumpSec: 178.1,
+    jumpSec: 176.9,
   },
   {
     step: '05',
     title: 'Add Unlimited Staff on Pro',
     desc: 'Start free with 1 user (Owner). Upgrade to Pro anytime to invite unlimited Company Admins, Normal Users, and Field Technicians.',
     icon: Users,
-    jumpSec: 200.5,
+    jumpSec: 199.3,
   },
 ];
 
@@ -198,15 +191,15 @@ export default function HowItWorksPage() {
               <div className="max-w-3xl">
                 <span className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3.5 py-1 text-xs font-bold tracking-wide text-blue-700 uppercase">
                   <Volume2 className="h-3.5 w-3.5" />
-                  Official Product Training · International US English · 4m 47s
+                  Official Customer Walkthrough · International US English · 4m 28s
                 </span>
                 <h1 className="mt-4 text-3xl font-extrabold tracking-[-0.03em] text-slate-950 sm:text-5xl">
                   How FieldPro Works — Complete Onboarding &amp; Walkthrough
                 </h1>
                 <p className="mt-4 text-base leading-relaxed text-slate-600 sm:text-lg">
-                  Watch the full step-by-step training video covering account signup, 5-minute
+                  Watch the full step-by-step customer guide covering account signup, 5-minute
                   workspace onboarding, customer equipment tracking, job dispatch, tax-ready
-                  quotations &amp; invoices, team roles, and platform administration.
+                  quotations &amp; invoices, team roles, and Pro upgrades.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3">
@@ -265,7 +258,7 @@ export default function HowItWorksPage() {
                     </span>
                   </div>
                   <span className="font-mono text-[11px] text-slate-500">
-                    Duration: 04:47 · en-US
+                    Duration: 04:28 · en-US
                   </span>
                 </div>
               </div>
@@ -275,7 +268,7 @@ export default function HowItWorksPage() {
                 <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                   <div>
                     <h2 className="text-sm font-bold text-slate-900">Video Chapters</h2>
-                    <p className="text-xs text-slate-500">13 guided walkthrough topics</p>
+                    <p className="text-xs text-slate-500">12 guided walkthrough topics</p>
                   </div>
                   <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-blue-700">
                     Interactive
