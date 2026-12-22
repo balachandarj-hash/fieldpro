@@ -27,6 +27,13 @@ export function MarketingHeader() {
               {t.nav.features}
             </Link>
             <Link
+              href="/how-it-works"
+              id="nav-how-it-works"
+              className="text-sm font-medium text-slate-600 transition-colors hover:text-slate-900"
+            >
+              How It Works
+            </Link>
+            <Link
               href="/pricing"
               id="nav-pricing"
               className="text-sm font-medium text-slate-600 transition-colors hover:text-slate-900"
@@ -104,6 +111,13 @@ export function MarketingHeader() {
               className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               {t.nav.features}
+            </Link>
+            <Link
+              href="/how-it-works"
+              onClick={() => setMobileOpen(false)}
+              className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              How It Works
             </Link>
             <Link
               href="/pricing"

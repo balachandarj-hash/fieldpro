@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   FileText,
+  PlayCircle,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -122,13 +123,14 @@ export default function LandingPage() {
                   {t.hero.primaryCta}
                   <ArrowRight className="h-4 w-4" />
                 </Link>
-                <a
-                  href="#trades-explorer"
-                  id="hero-explore-features"
-                  className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-6 py-3.5 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-50"
+                <Link
+                  href="/how-it-works"
+                  id="hero-watch-how-it-works"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3.5 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-50"
                 >
-                  See Your Trade Setup
-                </a>
+                  <PlayCircle className="h-4 w-4 text-blue-700" />
+                  Watch How It Works
+                </Link>
               </div>
 
               <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-2.5 text-xs font-medium text-slate-600">

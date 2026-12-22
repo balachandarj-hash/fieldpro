@@ -24,6 +24,11 @@ export function MarketingFooter() {
                 </Link>
               </li>
               <li>
+                <Link href="/how-it-works" className="hover:text-white">
+                  How It Works
+                </Link>
+              </li>
+              <li>
                 <Link href="/pricing" className="hover:text-white">
                   Pricing
                 </Link>
