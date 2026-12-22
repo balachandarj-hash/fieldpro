@@ -49,9 +49,17 @@ const POPUP_FALLBACK_CODES = new Set([
   'auth/unauthorized-domain',
 ]);
 
+const BASIC_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
 function extractAuthError(err: unknown, fallback: string): { code: string | null; message: string } {
   const code = typeof (err as { code?: unknown })?.code === 'string' ? (err as { code: string }).code : null;
   switch (code) {
+    case 'auth/operation-not-allowed':
+      return {
+        code,
+        message:
+          'Email & password sign-in is not enabled in Firebase Authentication yet. Click "Continue with Google" to sign in right away, or enable the Email/Password provider in Firebase Console → Authentication → Sign-in method.',
+      };
     case 'auth/email-already-in-use':
       return {
         code,
@@ -74,7 +82,7 @@ function extractAuthError(err: unknown, fallback: string): { code: string | null
     case 'auth/invalid-email':
       return {
         code,
-        message: 'Please enter a valid email address.',
+        message: 'Please enter a valid email address (for example, name@gmail.com).',
       };
     case 'auth/too-many-requests':
       return {
@@ -315,9 +323,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (name: string, email: string, password: string): Promise<User | null> => {
       setAuthError(null);
       setAuthErrorCode(null);
+      const trimmedEmail = email.trim();
+      if (!BASIC_EMAIL_RE.test(trimmedEmail)) {
+        setAuthErrorCode('auth/invalid-email');
+        setAuthError('Please enter a valid email address (for example, name@gmail.com).');
+        return null;
+      }
       try {
         const auth = getFirebaseAuth();
-        const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+        const cred = await createUserWithEmailAndPassword(auth, trimmedEmail, password);
         await updateProfile(cred.user, { displayName: name.trim() });
         await ensureUserProfileDoc(cred.user, name.trim());
         try {
@@ -340,9 +354,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (email: string, password: string): Promise<User | null> => {
       setAuthError(null);
       setAuthErrorCode(null);
+      const trimmedEmail = email.trim();
+      if (!BASIC_EMAIL_RE.test(trimmedEmail)) {
+        setAuthErrorCode('auth/invalid-email');
+        setAuthError('Please enter a valid email address (for example, name@gmail.com).');
+        return null;
+      }
       try {
         const auth = getFirebaseAuth();
-        const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+        const cred = await signInWithEmailAndPassword(auth, trimmedEmail, password);
         return cred.user;
       } catch (err: unknown) {
         const parsed = extractAuthError(err, 'Sign-in failed.');

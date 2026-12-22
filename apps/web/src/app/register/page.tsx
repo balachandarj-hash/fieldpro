@@ -178,6 +178,18 @@ export default function RegisterPage() {
                 className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-900"
               >
                 <p className="font-medium">{localError || authError}</p>
+                {authErrorCode === 'auth/operation-not-allowed' && (
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={handleGoogle}
+                      className="inline-flex items-center rounded-lg bg-blue-700 px-3 py-1.5 font-semibold text-white hover:bg-blue-800"
+                    >
+                      Continue with Google →
+                    </button>
+                  </div>
+                )}
                 {authErrorCode === 'auth/email-already-in-use' && (
                   <div className="mt-2.5 flex flex-wrap gap-2">
                     <Link

@@ -8,8 +8,14 @@ import { useAuth } from '@/lib/auth';
 
 export default function LoginPage() {
   const router = useRouter();
-  const { signInWithGoogle, signInWithEmail, authError, standaloneFallbackUrl, clearAuthError } =
-    useAuth();
+  const {
+    signInWithGoogle,
+    signInWithEmail,
+    authError,
+    authErrorCode,
+    standaloneFallbackUrl,
+    clearAuthError,
+  } = useAuth();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -128,9 +134,21 @@ export default function LoginPage() {
             {authError && (
               <div
                 role="alert"
-                className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800"
+                className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-900"
               >
-                {authError}
+                <p className="font-medium">{authError}</p>
+                {authErrorCode === 'auth/operation-not-allowed' && (
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={handleGoogle}
+                      className="inline-flex items-center rounded-lg bg-blue-700 px-3 py-1.5 font-semibold text-white hover:bg-blue-800"
+                    >
+                      Sign in with Google →
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
