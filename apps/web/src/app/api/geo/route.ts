@@ -47,7 +47,9 @@ function isValidIsoCountry(val: string | null | undefined): val is string {
 
 function isPublicIp(ip: string): boolean {
   const clean = ip.trim().replace(/^::ffff:/, '');
-  if (!clean || clean === '127.0.0.1' || clean === '::1' || clean === 'localhost') return false;
+  if (!clean || clean === '0.0.0.0' || clean === '127.0.0.1' || clean === '::1' || clean === 'localhost') {
+    return false;
+  }
   if (
     clean.startsWith('10.') ||
     clean.startsWith('192.168.') ||
@@ -121,6 +123,39 @@ function inferCountryFromTimezone(tz: string | null, acceptLanguage: string | nu
   return 'US';
 }
 
+function cacheIpResult(ip: string, countryCode: string, countryName?: string, timezone?: string) {
+  const entry: CacheEntry = {
+    countryCode: countryCode.toUpperCase(),
+    countryName,
+    timezone,
+    expiresAt: Date.now() + CACHE_TTL_MS,
+  };
+  if (IP_CACHE.size >= MAX_CACHE_ENTRIES) {
+    const firstKey = IP_CACHE.keys().next().value;
+    if (firstKey) IP_CACHE.delete(firstKey);
+  }
+  IP_CACHE.set(ip, entry);
+  return {
+    countryCode: entry.countryCode,
+    countryName: entry.countryName,
+    timezone: entry.timezone,
+  };
+}
+
+async function fetchJsonWithTimeout(url: string, timeoutMs: number): Promise<unknown | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { signal: controller.signal, cache: 'no-store' });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function lookupIpCountry(ip: string): Promise<{
   countryCode: string;
   countryName?: string;
@@ -135,44 +170,29 @@ async function lookupIpCountry(ip: string): Promise<{
     };
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 1800);
-  try {
-    const res = await fetch(
-      `https://ipwho.is/${encodeURIComponent(ip)}?fields=success,country,country_code,timezone`,
-      { signal: controller.signal, cache: 'no-store' },
-    );
-    if (res.ok) {
-      const data = (await res.json()) as {
-        success?: boolean;
-        country?: string;
-        country_code?: string;
-        timezone?: { id?: string };
-      };
-      if (data.success && isValidIsoCountry(data.country_code)) {
-        const entry: CacheEntry = {
-          countryCode: data.country_code.toUpperCase(),
-          countryName: data.country,
-          timezone: data.timezone?.id,
-          expiresAt: Date.now() + CACHE_TTL_MS,
-        };
-        if (IP_CACHE.size >= MAX_CACHE_ENTRIES) {
-          const firstKey = IP_CACHE.keys().next().value;
-          if (firstKey) IP_CACHE.delete(firstKey);
-        }
-        IP_CACHE.set(ip, entry);
-        return {
-          countryCode: entry.countryCode,
-          countryName: entry.countryName,
-          timezone: entry.timezone,
-        };
-      }
-    }
-  } catch {
-    // Fall back gracefully if outbound IP lookup times out or is blocked
-  } finally {
-    clearTimeout(timer);
+  // Provider 1: api.country.is (fast Cloudflare-edge MaxMind GeoLite2 lookup)
+  const primary = (await fetchJsonWithTimeout(
+    `https://api.country.is/${encodeURIComponent(ip)}`,
+    1500,
+  )) as { country?: string } | null;
+  if (primary && isValidIsoCountry(primary.country)) {
+    return cacheIpResult(ip, primary.country);
   }
+
+  // Provider 2: ipwho.is fallback
+  const fallback = (await fetchJsonWithTimeout(
+    `https://ipwho.is/${encodeURIComponent(ip)}?fields=success,country,country_code,timezone`,
+    1800,
+  )) as {
+    success?: boolean;
+    country?: string;
+    country_code?: string;
+    timezone?: { id?: string };
+  } | null;
+  if (fallback?.success && isValidIsoCountry(fallback.country_code)) {
+    return cacheIpResult(ip, fallback.country_code, fallback.country, fallback.timezone?.id);
+  }
+
   return null;
 }
 
