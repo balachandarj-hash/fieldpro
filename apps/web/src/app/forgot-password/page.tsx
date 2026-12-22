@@ -1,15 +1,23 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { BrandLogo } from '@/components/BrandLogo';
 import { useAuth } from '@/lib/auth';
 
 export default function ForgotPasswordPage() {
-  const { sendPasswordReset, authError } = useAuth();
+  const { sendPasswordReset, authError, clearAuthError } = useAuth();
   const [email, setEmail] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    clearAuthError();
+    if (typeof window !== 'undefined') {
+      const prefill = new URLSearchParams(window.location.search).get('email');
+      if (prefill) setEmail(prefill);
+    }
+  }, [clearAuthError]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

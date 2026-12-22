@@ -29,6 +29,7 @@ interface AuthContextValue {
   membership: Membership | null;
   loading: boolean;
   authError: string | null;
+  authErrorCode: string | null;
   standaloneFallbackUrl: string | null;
   signInWithGoogle: () => Promise<User | null>;
   registerWithEmail: (name: string, email: string, password: string) => Promise<User | null>;
@@ -47,6 +48,61 @@ const POPUP_FALLBACK_CODES = new Set([
   'auth/cancelled-popup-request',
   'auth/unauthorized-domain',
 ]);
+
+function extractAuthError(err: unknown, fallback: string): { code: string | null; message: string } {
+  const code = typeof (err as { code?: unknown })?.code === 'string' ? (err as { code: string }).code : null;
+  switch (code) {
+    case 'auth/email-already-in-use':
+      return {
+        code,
+        message:
+          'An account with this email already exists. Sign in with your password, or click "Continue with Google" if you signed up with Google earlier.',
+      };
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return {
+        code,
+        message:
+          'Invalid email or password. If you originally signed up with Google, click "Sign in with Google" above.',
+      };
+    case 'auth/weak-password':
+      return {
+        code,
+        message: 'Password is too weak. Please use at least 8 characters.',
+      };
+    case 'auth/invalid-email':
+      return {
+        code,
+        message: 'Please enter a valid email address.',
+      };
+    case 'auth/too-many-requests':
+      return {
+        code,
+        message: 'Too many attempts. Please wait a minute and try again.',
+      };
+    case 'auth/popup-closed-by-user':
+      return {
+        code,
+        message: 'Google Sign-In window was closed before completing. Please try again.',
+      };
+    case 'auth/popup-blocked':
+      return {
+        code,
+        message: 'Sign-in popup was blocked by your browser. Please allow popups or open in a new tab.',
+      };
+    case 'auth/network-request-failed':
+      return {
+        code,
+        message: 'Network error while connecting to sign-in. Please check your connection and try again.',
+      };
+    default:
+      return {
+        code,
+        message: err instanceof Error ? err.message : fallback,
+      };
+  }
+}
 
 function normalizeStandaloneUrl(): string | null {
   if (typeof window === 'undefined') return null;
@@ -133,6 +189,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [membership, setMembership] = useState<Membership | null>(null);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authErrorCode, setAuthErrorCode] = useState<string | null>(null);
   const [standaloneFallbackUrl, setStandaloneFallbackUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -223,6 +280,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signInWithGoogle = useCallback(async (): Promise<User | null> => {
     setAuthError(null);
+    setAuthErrorCode(null);
     setStandaloneFallbackUrl(null);
 
     if (typeof window !== 'undefined') {
@@ -243,11 +301,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await ensureUserProfileDoc(cred.user);
       return cred.user;
     } catch (err: unknown) {
-      const code = (err as { code?: string })?.code ?? '';
-      if (POPUP_FALLBACK_CODES.has(code)) {
+      const parsed = extractAuthError(err, 'Google Sign-In failed.');
+      if (parsed.code && POPUP_FALLBACK_CODES.has(parsed.code)) {
         setStandaloneFallbackUrl(normalizeStandaloneUrl());
       }
-      setAuthError(err instanceof Error ? err.message : 'Google Sign-In failed.');
+      setAuthErrorCode(parsed.code);
+      setAuthError(parsed.message);
       return null;
     }
   }, []);
@@ -255,15 +314,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const registerWithEmail = useCallback(
     async (name: string, email: string, password: string): Promise<User | null> => {
       setAuthError(null);
+      setAuthErrorCode(null);
       try {
         const auth = getFirebaseAuth();
         const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
         await updateProfile(cred.user, { displayName: name.trim() });
         await ensureUserProfileDoc(cred.user, name.trim());
-        await sendEmailVerification(cred.user);
+        try {
+          await sendEmailVerification(cred.user);
+        } catch (verifyErr) {
+          console.warn('Initial verification email could not be sent:', verifyErr);
+        }
         return cred.user;
       } catch (err: unknown) {
-        setAuthError(err instanceof Error ? err.message : 'Registration failed.');
+        const parsed = extractAuthError(err, 'Registration failed.');
+        setAuthErrorCode(parsed.code);
+        setAuthError(parsed.message);
         return null;
       }
     },
@@ -273,12 +339,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signInWithEmail = useCallback(
     async (email: string, password: string): Promise<User | null> => {
       setAuthError(null);
+      setAuthErrorCode(null);
       try {
         const auth = getFirebaseAuth();
         const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
         return cred.user;
       } catch (err: unknown) {
-        setAuthError(err instanceof Error ? err.message : 'Sign-in failed.');
+        const parsed = extractAuthError(err, 'Sign-in failed.');
+        setAuthErrorCode(parsed.code);
+        setAuthError(parsed.message);
         return null;
       }
     },
@@ -287,11 +356,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const sendPasswordReset = useCallback(async (email: string): Promise<void> => {
     setAuthError(null);
+    setAuthErrorCode(null);
     try {
       await sendPasswordResetEmail(getFirebaseAuth(), email.trim());
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Could not send reset email.';
-      setAuthError(msg);
+      const parsed = extractAuthError(err, 'Could not send reset email.');
+      setAuthErrorCode(parsed.code);
+      setAuthError(parsed.message);
       throw err;
     }
   }, []);
@@ -306,7 +377,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await signOut(getFirebaseAuth());
   }, []);
 
-  const clearAuthError = useCallback(() => setAuthError(null), []);
+  const clearAuthError = useCallback(() => {
+    setAuthError(null);
+    setAuthErrorCode(null);
+  }, []);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -316,6 +390,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       membership,
       loading,
       authError,
+      authErrorCode,
       standaloneFallbackUrl,
       signInWithGoogle,
       registerWithEmail,
@@ -332,6 +407,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       membership,
       loading,
       authError,
+      authErrorCode,
       standaloneFallbackUrl,
       signInWithGoogle,
       registerWithEmail,

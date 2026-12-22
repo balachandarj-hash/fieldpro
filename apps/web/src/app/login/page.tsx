@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { BrandLogo } from '@/components/BrandLogo';
@@ -14,6 +14,14 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    clearAuthError();
+    if (typeof window !== 'undefined') {
+      const prefill = new URLSearchParams(window.location.search).get('email');
+      if (prefill) setEmail(prefill);
+    }
+  }, [clearAuthError]);
 
   const handleGoogle = async () => {
     setSubmitting(true);

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { BrandLogo } from '@/components/BrandLogo';
@@ -8,8 +8,14 @@ import { useAuth } from '@/lib/auth';
 
 export default function RegisterPage() {
   const router = useRouter();
-  const { signInWithGoogle, registerWithEmail, authError, standaloneFallbackUrl, clearAuthError } =
-    useAuth();
+  const {
+    signInWithGoogle,
+    registerWithEmail,
+    authError,
+    authErrorCode,
+    standaloneFallbackUrl,
+    clearAuthError,
+  } = useAuth();
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -18,6 +24,10 @@ export default function RegisterPage() {
   const [localError, setLocalError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [verificationSent, setVerificationSent] = useState(false);
+
+  useEffect(() => {
+    clearAuthError();
+  }, [clearAuthError]);
 
   const handleGoogle = async () => {
     setLocalError(null);
@@ -165,9 +175,33 @@ export default function RegisterPage() {
             {(localError || authError) && (
               <div
                 role="alert"
-                className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800"
+                className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-900"
               >
-                {localError || authError}
+                <p className="font-medium">{localError || authError}</p>
+                {authErrorCode === 'auth/email-already-in-use' && (
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    <Link
+                      href={`/login${email.trim() ? `?email=${encodeURIComponent(email.trim())}` : ''}`}
+                      className="inline-flex items-center rounded-lg bg-blue-700 px-3 py-1.5 font-semibold text-white hover:bg-blue-800"
+                    >
+                      Sign in with this email →
+                    </Link>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={handleGoogle}
+                      className="inline-flex items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-800 hover:bg-slate-50"
+                    >
+                      Continue with Google
+                    </button>
+                    <Link
+                      href={`/forgot-password${email.trim() ? `?email=${encodeURIComponent(email.trim())}` : ''}`}
+                      className="inline-flex items-center rounded-lg border border-red-200 bg-white px-3 py-1.5 font-semibold text-red-800 hover:bg-red-100"
+                    >
+                      Reset password
+                    </Link>
+                  </div>
+                )}
               </div>
             )}
 
