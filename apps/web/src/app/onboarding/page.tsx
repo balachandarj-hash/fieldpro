@@ -116,8 +116,12 @@ export default function OnboardingPage() {
         return;
       }
       if (!currentUser.emailVerified) {
+        await currentUser.reload();
+        await currentUser.getIdToken(true);
+      }
+      if (!currentUser.emailVerified) {
         setValidationError(
-          'Please verify your email address first, refresh this page, and launch your workspace.',
+          'Please click the verification link sent to your email first, then click "I\'ve Verified" or Launch Workspace again.',
         );
         return;
       }
@@ -130,6 +134,22 @@ export default function OnboardingPage() {
       );
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleCheckVerification = async () => {
+    if (!user) return;
+    setValidationError(null);
+    try {
+      await user.reload();
+      await user.getIdToken(true);
+      if (user.emailVerified) {
+        router.refresh();
+      } else {
+        setValidationError('Email is still unverified. Please click the link in your inbox and try again.');
+      }
+    } catch (err) {
+      setValidationError(err instanceof Error ? err.message : 'Could not refresh verification status.');
     }
   };
 
@@ -166,13 +186,22 @@ export default function OnboardingPage() {
         {user && !user.emailVerified && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
             <span>Verify your email ({user.email}) before provisioning your business.</span>
-            <button
-              type="button"
-              onClick={() => void resendVerificationEmail()}
-              className="rounded-lg border border-amber-400 bg-white px-3 py-1.5 font-semibold text-amber-900"
-            >
-              Resend Email
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleCheckVerification()}
+                className="rounded-lg bg-amber-700 px-3 py-1.5 font-semibold text-white hover:bg-amber-800"
+              >
+                I&apos;ve Verified
+              </button>
+              <button
+                type="button"
+                onClick={() => void resendVerificationEmail()}
+                className="rounded-lg border border-amber-400 bg-white px-3 py-1.5 font-semibold text-amber-900"
+              >
+                Resend Email
+              </button>
+            </div>
           </div>
         )}
 

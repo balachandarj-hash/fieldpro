@@ -67,8 +67,26 @@ export default function LoginPage() {
             id="login-google-btn"
             disabled={submitting}
             onClick={handleGoogle}
-            className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-2xs hover:bg-slate-50 disabled:opacity-50"
           >
+            <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="#4285F4"
+                d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
+              />
+              <path
+                fill="#34A853"
+                d="M12 24c3.3 0 6.08-1.09 8.105-2.96l-3.88-3.05c-1.1.74-2.51 1.18-4.225 1.18-3.25 0-6.01-2.2-6.995-5.15H1.01v3.14C3.05 21.22 7.24 24 12 24z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M5.005 14.02A7.22 7.22 0 0 1 4.62 12c0-.7.13-1.38.385-2.02V6.84H1.01A11.99 11.99 0 0 0 0 12c0 1.94.465 3.77 1.01 5.16l3.995-3.14z"
+              />
+              <path
+                fill="#EA4335"
+                d="M12 4.75c1.795 0 3.41.62 4.68 1.83l3.51-3.51C18.075 1.19 15.3 0 12 0 7.24 0 3.05 2.78 1.01 6.84l3.995 3.14C5.99 6.95 8.75 4.75 12 4.75z"
+              />
+            </svg>
             Sign in with Google
           </button>
 
